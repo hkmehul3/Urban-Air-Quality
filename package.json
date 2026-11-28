@@ -1,0 +1,14 @@
+{
+  "name": "breathewise-urban-air-quality-assistant",
+  "version": "1.0.0",
+  "description": "GenAI-powered Urban Air Quality Assistant helping families and communities navigate severe winter smog with tailored low-emission routines, indoor air quality hacks, and transparent impact analysis.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

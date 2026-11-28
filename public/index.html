@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BreatheWise — Urban Air Quality Intelligence</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-aqi-level="very-unhealthy">
+  <canvas id="ambientAtmosphereCanvas" class="ambient-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- Floating Apple Glass Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">BreatheWise</h1>
+          <p class="brand-sub" data-i18n="brandSub">Urban Air Quality Intelligence</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <button type="button" class="pill-btn spotlight-trigger" id="openSpotlightBtn" title="Quick Ask Aero or jump anywhere (Cmd+K)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Ask Aero…</span>
+          <kbd>⌘K</kbd>
+        </button>
+
+        <form class="city-picker" id="citySearchForm" title="Switch city or enter any urban location">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-muted"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <select id="citySelect" aria-label="Choose curated city"></select>
+          <input type="text" id="customCityInput" placeholder="Any city…" aria-label="Search custom city" />
+        </form>
+
+        <div class="lang-switcher" id="langSwitcher" role="group" aria-label="Language">
+          <button type="button" class="active" data-lang="en">EN</button>
+          <button type="button" data-lang="hi">हिन्दी</button>
+          <button type="button" data-lang="hinglish">Hinglish</button>
+        </div>
+
+        <button type="button" class="pill-btn" id="openProfileBtn" title="Tailor intelligence to your household">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span id="profileSummaryLabel">Family of 4</span>
+        </button>
+
+        <button type="button" class="pill-btn ai-pill" id="openAiSettingsBtn" title="Configure Gemini API key">
+          <span class="status-dot local" id="aiStatusDot"></span>
+          <span id="aiStatusLabel">Local AI</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="themeToggleBtn" title="Toggle Light / Dark Appearance" aria-label="Toggle Light or Dark mode">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Apple Segmented Floating Dock Navigation -->
+    <div class="nav-dock-wrap">
+      <nav class="nav-tabs" role="tablist" aria-label="BreatheWise Sections">
+        <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2"/><circle cx="12" cy="12" r="5"/></svg>
+          <span data-i18n="tabOverview">Overview</span>
+        </button>
+        <button class="nav-tab" data-tab="advisor" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+          <span data-i18n="tabAdvisor">Aero AI</span>
+        </button>
+        <button class="nav-tab" data-tab="routine" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span data-i18n="tabRoutine">Routine</span>
+          <span class="tab-badge" id="routineDoneBadge">0/6</span>
+        </button>
+        <button class="nav-tab" data-tab="iaq" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+          <span data-i18n="tabIaq">3D Home Lab</span>
+        </button>
+        <button class="nav-tab" data-tab="impact" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+          <span data-i18n="tabImpact">Impact</span>
+          <span class="tab-badge" id="swapsCountBadge">3</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- VIEW 1: SMOG OVERVIEW -->
+    <section class="view-panel active" id="view-overview" role="tabpanel">
+      <!-- Apple Intelligence Interactive 3D Guardian Stage -->
+      <div class="card guardian-banner apple-ai-surface" id="guardianBanner">
+        <div class="guardian-stage-wrap">
+          <canvas id="heroAvatarCanvas" class="avatar-canvas" aria-label="Interactive 3D Air Guardian Avatar Aero"></canvas>
+          <span class="orbit-hint" data-i18n="orbitHint">Drag to orbit · Click to greet</span>
+        </div>
+
+        <div class="guardian-info">
+          <div class="guardian-header-row">
+            <span class="live-pulse-pill"><span class="pulse-dot"></span> Aero Intelligence</span>
+            <div class="voice-controls-row">
+              <button type="button" class="pill-btn small voice-btn" id="heroVoiceBtn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                <span id="heroVoiceLabel" data-i18n="talkToAero">Talk to Aero</span>
+              </button>
+              <button type="button" class="pill-btn small" id="voiceAutoToggleBtn" title="Toggle spoken voice replies">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                <span id="voiceAutoLabel" data-i18n="voiceOn">Voice On</span>
+              </button>
+              <button type="button" class="pill-btn small" id="stopSpeakBtn" hidden>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+                <span data-i18n="stopSpeaking">Stop</span>
+              </button>
+              <span class="badge reduction" id="avatarShieldStatus">Shield Active</span>
+            </div>
+          </div>
+
+          <div class="speech-bubble" id="avatarSpeechBubble">
+            I'm <strong>Aero</strong>, your ambient air quality intelligence. Tap <strong>Talk to Aero</strong> or select an action below to protect your home.
+          </div>
+          <div class="voice-transcript" id="voiceTranscriptLine" hidden></div>
+
+          <div class="action-deck" role="group" aria-label="3D Avatar Actions">
+            <button type="button" class="action-btn" data-avatar-action="mask">
+              <span class="action-icon-box tone-blue">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+              </span>
+              <span><strong data-i18n="actMaskTitle">Mask Up</strong><small data-i18n="actMaskSub">N95 seal check</small></span>
+            </button>
+            <button type="button" class="action-btn" data-avatar-action="purify">
+              <span class="action-icon-box tone-teal">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c0-3 2.5-5 5-5 2.6 0 4.5 1.8 4.5 4.2S19.6 15 17 15H3"/><path d="M12 12c0 3-2.5 5-5 5-2.2 0-4-1.5-4-3.6"/></svg>
+              </span>
+              <span><strong data-i18n="actPurifyTitle">Purify</strong><small data-i18n="actPurifySub">HEPA vortex</small></span>
+            </button>
+            <button type="button" class="action-btn" data-avatar-action="ventilate">
+              <span class="action-icon-box tone-green">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+              </span>
+              <span><strong data-i18n="actVentTitle">Ventilate</strong><small data-i18n="actVentSub">Midday breeze</small></span>
+            </button>
+            <button type="button" class="action-btn" data-avatar-action="celebrate">
+              <span class="action-icon-box tone-purple">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+              </span>
+              <span><strong data-i18n="actEcoTitle">Celebrate</strong><small data-i18n="actEcoSub">Eco impact</small></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Proactive Apple Intelligence 3-Tile Brief -->
+      <div class="intel-brief-grid" id="intelligenceBriefStrip"></div>
+
+      <!-- Bento Overview Hero -->
+      <div class="overview-hero">
+        <div class="card gauge-card">
+          <div class="gauge-top-row">
+            <div>
+              <strong class="hero-city-title" id="heroCityName">New Delhi</strong>
+              <div class="hero-city-region" id="heroCityRegion">Delhi NCR, India</div>
+            </div>
+            <span class="badge" id="heroInversionBadge">Severe Inversion</span>
+          </div>
+          <div id="aqiGaugeContainer"></div>
+          <div class="source-pill" id="telemetrySourcePill">Winter Smog Sensor Model</div>
+          <div class="cig-callout" id="cigCallout">Calculating unprotected outdoor exposure…</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" data-i18n="curveTitle">24-Hour Winter Smog Forecast</h2>
+              <p class="card-subtitle" data-i18n="curveSub">
+                Winter thermal inversions trap PM2.5 overnight and at dawn; midday sunlight lifts the boundary layer.
+              </p>
+            </div>
+            <button type="button" class="pill-btn small primary" id="askAboutTodayBtn" data-i18n="askTodayBtn">
+              Ask Aero
+            </button>
+          </div>
+
+          <div id="hourlyChartContainer"></div>
+
+          <div class="window-banners">
+            <div class="window-pill best">
+              <span class="window-pill-label" data-i18n="bestWinLabel">Safest Ventilation Window</span>
+              <span class="window-pill-time" id="bestWindowTime">1:00 PM – 4:00 PM</span>
+              <span class="window-pill-sub" id="bestWindowSub">Lowest daily PM2.5 dip</span>
+            </div>
+            <div class="window-pill worst">
+              <span class="window-pill-label" data-i18n="worstWinLabel">Peak Thermal Inversion</span>
+              <span class="window-pill-time" id="worstWindowTime">6:00 AM – 9:00 AM</span>
+              <span class="window-pill-sub" id="worstWindowSub">Keep windows latched; avoid outdoor cardio</span>
+            </div>
+          </div>
+
+          <div class="pollutant-grid" id="pollutantGrid"></div>
+
+          <div class="chip-list" id="primarySourcesChips" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="guidance-row" id="guidanceCards"></div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title" data-i18n="exposureTitle">Family Exposure Protection</h3>
+            <p class="card-subtitle" data-i18n="exposureSub">Real-time PM2.5 reduction from your active sustainable switches and daily habits</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="pill-btn small primary" data-jump-tab="iaq">Open 3D Home Lab</button>
+            <button type="button" class="pill-btn small" data-jump-tab="impact" data-i18n="adjustChoices">Customize Impact</button>
+          </div>
+        </div>
+        <div id="overviewExposureBars"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: AERO AI ADVISOR -->
+    <section class="view-panel" id="view-advisor" role="tabpanel">
+      <div class="advisor-layout">
+        <aside class="advisor-sidebar">
+          <div class="card advisor-avatar-card apple-ai-surface">
+            <div class="advisor-avatar-head">
+              <span class="live-pulse-pill"><span class="pulse-dot"></span> Aero 3D</span>
+              <span class="text-muted" style="font-size:0.74rem; font-weight:600;" id="advisorAvatarMood">Ready</span>
+            </div>
+            <canvas id="advisorAvatarCanvas" class="avatar-canvas compact" aria-label="Aero 3D AI Companion"></canvas>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom:6px;">
+              <div>
+                <h3 class="card-title">Live Grounding</h3>
+                <p class="card-subtitle">Synced with every reply</p>
+              </div>
+              <button type="button" class="pill-btn small" id="editProfileFromChatBtn">Edit</button>
+            </div>
+            <ul class="context-list" id="advisorContextList"></ul>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px;">Suggested Prompts</h3>
+            <div class="chip-list" id="starterPromptChips" style="flex-direction:column; align-items:stretch;"></div>
+          </div>
+        </aside>
+
+        <div class="card chat-card apple-ai-surface" id="chatCard">
+          <div class="chat-header">
+            <div>
+              <h2 class="card-title" data-i18n="chatTitle">Aero Air Quality Intelligence</h2>
+              <p class="card-subtitle" id="chatEngineSub">Grounded in live location telemetry &amp; household profile</p>
+            </div>
+            <button type="button" class="pill-btn small" id="clearChatBtn" data-i18n="newChat">Clear</button>
+          </div>
+
+          <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+
+          <div class="chat-followups" id="chatFollowups"></div>
+
+          <form class="chat-input-bar" id="chatForm">
+            <button type="button" class="icon-btn voice-btn" id="chatMicBtn" title="Speak to Aero (Voice Input)" aria-label="Speak to Aero">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            </button>
+            <textarea
+              id="chatInput"
+              rows="1"
+              placeholder="Ask Aero anything about smog, DIY purifiers, masks, or school commutes…"
+              required
+            ></textarea>
+            <button type="submit" class="pill-btn primary" id="chatSendBtn" data-i18n="sendBtn">Send</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: LOW-EMISSION DAILY ROUTINE -->
+    <section class="view-panel" id="view-routine" role="tabpanel">
+      <div class="routine-toolbar">
+        <div>
+          <h2 class="card-title section-display" id="routineHeadline">Low-Emission Daily Routine</h2>
+          <p class="card-subtitle" id="routineSubline">Hour-by-hour smog protection &amp; low-emission swaps aligned with today's inversion curve</p>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+          <div class="segmented" id="dayTypeSelector" role="group" aria-label="Day Type">
+            <button type="button" class="active" data-daytype="workday">Work &amp; School</button>
+            <button type="button" data-daytype="weekend">Weekend</button>
+            <button type="button" data-daytype="emergency">Severe Alert</button>
+          </div>
+          <button type="button" class="pill-btn primary" id="regenerateRoutineBtn">Regenerate with AI</button>
+        </div>
+      </div>
+
+      <div class="routine-summary-strip" id="routineSummaryStrip"></div>
+      <div class="routine-timeline" id="routineTimeline"></div>
+    </section>
+
+    <!-- VIEW 4: 3D HOME LAB + IAQ PLAYBOOK -->
+    <section class="view-panel" id="view-iaq" role="tabpanel">
+      <div class="card room-sim-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title section-display" data-i18n="simTitle">3D Home Air-Flow Simulator</h2>
+            <p class="card-subtitle" data-i18n="simSub">
+              Adjust windows, filtration, cooking, and cleaning to watch indoor PM2.5 physics respond live to your city.
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="pill-btn small primary" id="simBestPresetBtn" data-i18n="simBestBtn">Sanctuary Preset</button>
+            <button type="button" class="pill-btn small" id="simWorstPresetBtn" data-i18n="simWorstBtn">Worst-Case Demo</button>
+          </div>
+        </div>
+
+        <div class="room-sim-layout">
+          <div class="room-stage-col">
+            <div class="room-canvas-wrap">
+              <canvas id="room3dCanvas" class="room-3d-canvas" aria-label="Interactive 3D Isometric Home Air-Flow Simulator"></canvas>
+              <span class="sim-who-badge" id="simWhoBadge">Above WHO Guideline</span>
+            </div>
+
+            <div class="sim-metrics-strip">
+              <div class="sim-metric">
+                <span class="sim-metric-lbl">Indoor PM2.5</span>
+                <strong class="mono" id="simIndoorPm">148 µg/m³</strong>
+              </div>
+              <div class="sim-metric">
+                <span class="sim-metric-lbl">Indoor AQI</span>
+                <strong class="mono" id="simIndoorAqi">199</strong>
+              </div>
+              <div class="sim-metric">
+                <span class="sim-metric-lbl">Outdoor PM2.5</span>
+                <strong class="mono" id="simOutdoorPm">210 µg/m³</strong>
+              </div>
+              <div class="sim-metric">
+                <span class="sim-metric-lbl">vs. Outdoor</span>
+                <strong class="mono text-good" id="simCleanerPct">-30%</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="room-controls-col">
+            <div class="sim-control-group">
+              <label>Window State</label>
+              <div class="segmented sim-seg" data-sim-key="windowMode">
+                <button type="button" data-sim-val="open">Open</button>
+                <button type="button" class="active" data-sim-val="leaky">Leaky</button>
+                <button type="button" data-sim-val="sealed">EPDM Sealed</button>
+              </div>
+            </div>
+
+            <div class="sim-control-group">
+              <label>Air Filtration</label>
+              <div class="segmented sim-seg" data-sim-key="purifierMode">
+                <button type="button" class="active" data-sim-val="off">Off</button>
+                <button type="button" data-sim-val="cr-box">DIY CR Box</button>
+                <button type="button" data-sim-val="hepa">True HEPA</button>
+              </div>
+            </div>
+
+            <div class="sim-control-group">
+              <label>Kitchen Cooking</label>
+              <div class="segmented sim-seg" data-sim-key="cookingMode">
+                <button type="button" class="active" data-sim-val="idle">Idle</button>
+                <button type="button" data-sim-val="gas-fry">Gas Frying</button>
+                <button type="button" data-sim-val="induction-hood">Induction + Hood</button>
+              </div>
+            </div>
+
+            <div class="sim-control-group">
+              <label>Floor Cleaning</label>
+              <div class="segmented sim-seg" data-sim-key="cleaningMode">
+                <button type="button" class="active" data-sim-val="none">Idle</button>
+                <button type="button" data-sim-val="dry-broom">Dry Broom</button>
+                <button type="button" data-sim-val="wet-mop">Wet Mop</button>
+              </div>
+            </div>
+
+            <div class="sim-control-group">
+              <label>Indoor Combustion (Incense / Coil)</label>
+              <div class="segmented sim-seg" data-sim-key="incenseOn">
+                <button type="button" class="active" data-sim-val="false">Off (Clean)</button>
+                <button type="button" data-sim-val="true">Burning (+235 µg/m³)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-bar" style="margin-top:22px;">
+        <div>
+          <h2 class="card-title section-display" data-i18n="hacksTitle">Indoor Air Quality Playbook</h2>
+          <p class="card-subtitle" data-i18n="hacksSub">Evidence-based interventions ranked by budget and verified PM2.5 reduction</p>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <div class="segmented" id="iaqBudgetFilter">
+            <button type="button" class="active" data-budget="all">All</button>
+            <button type="button" data-budget="free">Free</button>
+            <button type="button" data-budget="low-cost">DIY</button>
+            <button type="button" data-budget="mid-range">Mid-Range</button>
+          </div>
+          <select id="iaqCategorySelect" class="pill-btn" aria-label="Filter by category">
+            <option value="all">All Categories</option>
+            <option value="Filtration">Filtration</option>
+            <option value="Ventilation & Sealing">Ventilation &amp; Sealing</option>
+            <option value="Kitchen & Cooking">Kitchen &amp; Cooking</option>
+            <option value="Dust & Cleaning">Dust &amp; Cleaning</option>
+            <option value="Vulnerable Care">Vulnerable Care</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="hacks-grid" id="iaqHacksGrid"></div>
+    </section>
+
+    <!-- VIEW 5: SUSTAINABLE ALTERNATIVES & COMMUNITY IMPACT -->
+    <section class="view-panel" id="view-impact" role="tabpanel">
+      <div class="impact-layout">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title section-display" data-i18n="swapsTitle">Sustainable Alternatives</h2>
+              <p class="card-subtitle" data-i18n="swapsSub">Toggle family and neighborhood habits to quantify direct health and emission gains</p>
+            </div>
+            <button type="button" class="pill-btn small" id="selectAllSwapsBtn">Recommended</button>
+          </div>
+          <div id="swapsListContainer"></div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div class="card">
+            <h3 class="card-title">Direct Impact of Your Choices</h3>
+            <p class="card-subtitle">Personal lung exposure and local winter emissions</p>
+            <div id="impactExposureBars" style="margin-top:12px;"></div>
+            <div class="community-kpis" id="personalImpactKpis" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Community Multiplier &amp; Action Brief</h3>
+            <p class="card-subtitle">Model collective impact across your apartment complex, school, or ward</p>
+
+            <div class="slider-box">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.84rem; font-weight:600;">Participating Households</span>
+                <strong class="mono" style="font-size:1.05rem; color:var(--accent);" id="householdCountLabel">50 families</strong>
+              </div>
+              <input type="range" id="householdSlider" min="1" max="500" step="1" value="50" />
+              <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
+                <span>1 family</span>
+                <span>50 (RWA)</span>
+                <span>250 (School)</span>
+                <span>500 (Ward)</span>
+              </div>
+            </div>
+
+            <div class="community-kpis" id="communityImpactKpis"></div>
+
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:14px;">
+              <div class="segmented" id="briefChannelSelector">
+                <button type="button" class="active" data-channel="whatsapp">WhatsApp</button>
+                <button type="button" data-channel="email">Email</button>
+                <button type="button" data-channel="noticeboard">RWA Flyer</button>
+              </div>
+              <button type="button" class="pill-btn primary small" id="generateBriefBtn">Generate Brief</button>
+            </div>
+
+            <div id="briefResultWrap" hidden>
+              <div class="brief-output" id="briefOutputText"></div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+                <span class="text-muted" style="font-size:0.75rem;" id="briefModeLabel"></span>
+                <button type="button" class="pill-btn small" id="copyBriefBtn">Copy Message</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: APPLE SPOTLIGHT QUICK COMMAND (Cmd+K) -->
+  <div class="modal-backdrop" id="spotlightModal" hidden>
+    <div class="modal-dialog spotlight-dialog apple-ai-surface" role="dialog" aria-modal="true" aria-label="Ask Aero Spotlight">
+      <form id="spotlightForm" class="spotlight-input-row">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent); flex-shrink:0;"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+        <input type="text" id="spotlightInput" placeholder="Ask Aero anything, or press Enter…" autocomplete="off" />
+        <kbd>ESC</kbd>
+      </form>
+      <div class="spotlight-quick-list">
+        <div class="spotlight-section-label">Quick Intelligence Actions</div>
+        <button type="button" class="spotlight-item" data-spot-prompt="Which mask (N95 vs KF94 vs surgical) actually protects against winter smog?">
+          <span>Compare N95 vs KF94 vs surgical masks</span>
+          <small>Aero AI</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-prompt="How do I size and choose a True HEPA purifier or DIY CR Box for our bedroom?">
+          <span>Air purifier CADR buying guide for my room</span>
+          <small>Aero AI</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-tab="iaq" data-spot-preset="sanctuary">
+          <span>Launch 3D Home Simulator (Clean-Air Sanctuary)</span>
+          <small>3D Lab</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-action="purify">
+          <span>Trigger Aero 3D Purify Burst</span>
+          <small>3D Action</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-tab="impact">
+          <span>Draft neighborhood WhatsApp / RWA anti-smog brief</span>
+          <small>Community</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HOUSEHOLD & LIFESTYLE PROFILE -->
+  <div class="modal-backdrop" id="profileModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <h2 id="profileModalTitle" style="margin:0 0 4px;">Household Profile</h2>
+      <p class="card-subtitle" style="margin-bottom:14px;">
+        Personalizes Aero's guidance, timed daily routines, and exposure calculations.
+      </p>
+
+      <form id="profileForm">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="profHouseholdSize">Household Members</label>
+            <input type="number" id="profHouseholdSize" min="1" max="15" value="4" />
+          </div>
+
+          <div class="form-field">
+            <label for="profHomeType">Home Type</label>
+            <select id="profHomeType">
+              <option value="Apartment">Apartment / Flat</option>
+              <option value="Independent House">Independent House</option>
+              <option value="Shared / Hostel">Shared / Studio</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="profCommute">Primary Commute</label>
+            <select id="profCommute">
+              <option value="Car">Private Car</option>
+              <option value="Two-Wheeler / Scooter">Two-Wheeler / Scooter</option>
+              <option value="Metro / Public Bus">Metro / Public Bus</option>
+              <option value="Carpool / School Bus">Carpool / School Bus</option>
+              <option value="Walk / Cycle">Walk / Cycle</option>
+              <option value="Work From Home">Work From Home</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="profCooking">Primary Cooking Setup</label>
+            <select id="profCooking">
+              <option value="LPG / Piped Gas">LPG / Piped Gas</option>
+              <option value="Induction / Electric">Induction / Electric</option>
+              <option value="Mixed Gas + Electric">Mixed Gas + Electric</option>
+              <option value="Solid Fuel / Biomass">Solid Fuel / Biomass</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="profBudget">IAQ Budget Tier</label>
+            <select id="profBudget">
+              <option value="Zero / Ultra-Low Cost DIY">Zero / Ultra-Low Cost DIY</option>
+              <option value="Balanced">Balanced (DIY + Selective Gear)</option>
+              <option value="Full Filtration Ready">Full HEPA Filtration Ready</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="profPurifier">HEPA Air Purifier</label>
+            <select id="profPurifier">
+              <option value="no">No — prioritize DIY / budget options</option>
+              <option value="yes">Yes — optimize placement &amp; runtime</option>
+            </select>
+          </div>
+
+          <div class="form-field full">
+            <label>Sensitive Household Members</label>
+            <div class="check-pills" id="profVulnChecks">
+              <label class="check-pill"><input type="checkbox" value="Young Children / Infants" /> Children / Infants</label>
+              <label class="check-pill"><input type="checkbox" value="Elderly Parents (65+)" /> Seniors (65+)</label>
+              <label class="check-pill"><input type="checkbox" value="Asthma / Respiratory Sensitivity" /> Asthma / COPD</label>
+              <label class="check-pill"><input type="checkbox" value="Pregnancy" /> Pregnancy</label>
+              <label class="check-pill"><input type="checkbox" value="Outdoor Athlete / Runner" /> Outdoor Runner</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="pill-btn" data-close-modal="profileModal">Cancel</button>
+          <button type="submit" class="pill-btn primary">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GEMINI API SETTINGS -->
+  <div class="modal-backdrop" id="aiSettingsModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+      <h2 id="aiModalTitle" style="margin:0 0 4px;">Intelligence Engine</h2>
+      <p class="card-subtitle" style="margin-bottom:14px;">
+        BreatheWise runs seamlessly with built-in Intelligence. Add a Google Gemini API key below (or set <code>GEMINI_API_KEY</code> in <code>.env</code>) for live Gemini generation across chats, routines, and community briefs.
+      </p>
+
+      <div class="form-field full">
+        <label for="geminiKeyInput">Session Gemini API Key (browser tab sessionStorage only)</label>
+        <input type="password" id="geminiKeyInput" placeholder="AIza…" autocomplete="off" />
+      </div>
+
+      <p class="text-muted" style="font-size:0.78rem; margin-top:10px;" id="serverEngineStatusNote"></p>
+
+      <div class="modal-actions">
+        <button type="button" class="pill-btn" id="clearGeminiKeyBtn">Clear Key</button>
+        <button type="button" class="pill-btn" data-close-modal="aiSettingsModal">Close</button>
+        <button type="button" class="pill-btn primary" id="saveGeminiKeyBtn">Save Key</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

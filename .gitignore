@@ -1,0 +1,21 @@
+# Secrets & local environment
+.env
+.env.local
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Keep demo videos out of the repo to stay well under the 10 MB limit
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
