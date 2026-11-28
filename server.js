@@ -121,7 +121,7 @@ async function serveStatic(res, reqPathname) {
 
 await loadEnvFile();
 
-const PORT = Number(process.env.PORT) || 3456;
+const PORT = Number(process.argv[2]) || Number(process.env.PORT) || 3456;
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -222,7 +222,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+server.listen(PORT, () => {
   const status = getEngineStatus();
   console.log(`\n🌿 BreatheWise — Urban Air Quality Assistant`);
   console.log(`   Running at: http://localhost:${PORT}`);
