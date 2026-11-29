@@ -8,8 +8,9 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Dependencies & logs
+# Dependencies, Netlify local state & logs
 node_modules/
+.netlify/
 npm-debug.log*
 *.log
 
