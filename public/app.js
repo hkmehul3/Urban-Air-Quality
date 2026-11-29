@@ -2,6 +2,7 @@ import { renderAqiGauge, renderHourlySmogChart, renderExposureComparison } from 
 import { Avatar3DStage, AmbientAtmosphere } from './avatar3d.js';
 import { Room3DSimulator } from './room3d.js';
 import { VoiceEngine } from './voiceEngine.js';
+import { generateAndDownloadSmogPoster } from './posterGenerator.js';
 import { t } from './i18n.js';
 
 let heroAvatar = null;
@@ -52,6 +53,9 @@ const state = {
   language: loadJson(STORAGE_KEYS.language, 'en'),
   theme: loadJson(STORAGE_KEYS.theme, null),
   voiceAutoSpeak: true,
+  visionAuditType: 'room',
+  visionImageDataUrl: '',
+  visionImageStats: null,
   serverHealth: null,
   sessionGeminiKey: sessionStorage.getItem('breathewise_gemini_key') || ''
 };
@@ -930,6 +934,208 @@ function switchTab(tabId) {
   });
 }
 
+async function loadCoordsAirQuality(lat, lon) {
+  try {
+    const report = await apiGet(`/api/air-quality?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    state.airQuality = report;
+    renderOverview();
+    renderAdvisorContext();
+    renderImpactMetricsOnly();
+    if (!state.chatHistory.length) renderChatMessages();
+    triggerAvatarAction(
+      report.current.aqi > 180 ? 'mask' : report.current.aqi <= 75 ? 'ventilate' : 'purify',
+      `<strong>Live GPS (${escapeHtml(report.city.name)}):</strong> AQI ${report.current.aqi} (PM2.5 ${report.current.pm25} µg/m³). Best ventilation window is <strong>${escapeHtml(report.windows.bestWindow.label)}</strong>.`
+    );
+    await loadDailyRoutine();
+    showToast(`Loaded live AQI for ${report.city.name}`);
+  } catch (err) {
+    showToast(`Could not load GPS air quality: ${err.message}`);
+  }
+}
+
+function extractImageStats(canvas) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let sumLum = 0;
+  let sumLumSq = 0;
+  let hazyPx = 0;
+  const step = 16;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4 * step) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    sumLum += lum;
+    sumLumSq += lum * lum;
+    const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / (Math.max(r, g, b) + 1);
+    if (lum > 0.35 && sat < 0.32) hazyPx++;
+    count++;
+  }
+  const meanLum = count ? sumLum / count : 0.5;
+  const variance = count ? Math.max(0, sumLumSq / count - meanLum * meanLum) : 0.08;
+  return {
+    brightness: Number(meanLum.toFixed(2)),
+    contrast: Number(Math.sqrt(variance).toFixed(2)),
+    hazeScore: Number((count ? hazyPx / count : 0.6).toFixed(2))
+  };
+}
+
+function setVisionPreview(dataUrl, stats) {
+  state.visionImageDataUrl = dataUrl;
+  state.visionImageStats = stats;
+  const img = document.getElementById('visionPreviewImg');
+  const ph = document.getElementById('visionPlaceholder');
+  const btn = document.getElementById('runVisionAuditBtn');
+  if (img && ph) {
+    img.src = dataUrl;
+    img.hidden = false;
+    ph.hidden = true;
+  }
+  if (btn) btn.disabled = false;
+}
+
+function loadVisionFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(64, Math.round(img.width * scale));
+      c.height = Math.max(64, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const stats = extractImageStats(c);
+      setVisionPreview(c.toDataURL('image/jpeg', 0.84), stats);
+      showToast('Photo ready — click Run Vision Audit');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function loadSampleVisionPhoto() {
+  const c = document.createElement('canvas');
+  c.width = 640;
+  c.height = 400;
+  const ctx = c.getContext('2d');
+  const type = state.visionAuditType;
+
+  if (type === 'sky') {
+    const g = ctx.createLinearGradient(0, 0, 0, 400);
+    g.addColorStop(0, '#94a3b8');
+    g.addColorStop(0.55, '#d6c5b3');
+    g.addColorStop(1, '#a89f91');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 640, 400);
+    ctx.fillStyle = 'rgba(255, 224, 178, 0.55)';
+    ctx.beginPath(); ctx.arc(470, 130, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.45)';
+    for (let i = 0; i < 9; i++) {
+      ctx.fillRect(20 + i * 70, 210 + (i % 3) * 35, 52, 190);
+    }
+  } else {
+    // Realistic hazy apartment room / window sample scene
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 640, 400);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 285, 640, 115);
+    // Sliding window showing hazy smog sky outside
+    const sky = ctx.createLinearGradient(0, 55, 0, 235);
+    sky.addColorStop(0, '#a89f91');
+    sky.addColorStop(1, '#d9b99b');
+    ctx.fillStyle = sky;
+    ctx.fillRect(150, 55, 340, 180);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(150, 55, 340, 180);
+    ctx.beginPath(); ctx.moveTo(320, 55); ctx.lineTo(320, 235); ctx.stroke();
+    // Subtle sunlit smog beams entering gap
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+    ctx.beginPath(); ctx.moveTo(320, 60); ctx.lineTo(440, 390); ctx.lineTo(250, 390); ctx.closePath(); ctx.fill();
+  }
+  const stats = extractImageStats(c);
+  setVisionPreview(c.toDataURL('image/jpeg', 0.88), stats);
+  showToast(`Loaded sample ${type} photo — ready for Vision Audit`);
+}
+
+async function runVisionAudit() {
+  if (!state.visionImageDataUrl) return;
+  const btn = document.getElementById('runVisionAuditBtn');
+  const wrap = document.getElementById('visionResultWrap');
+  btn.disabled = true;
+  btn.textContent = 'Analyzing photo…';
+  setAiPrismActive(true);
+  wrap.innerHTML = `<div class="vision-empty-state"><div class="typing-dots"><span></span><span></span><span></span></div><p class="card-subtitle" style="margin-top:8px;">Inspecting visual air-quality risks with Aero Vision…</p></div>`;
+
+  try {
+    const res = await apiPost('/api/vision-audit', {
+      imageBase64: state.visionImageDataUrl,
+      mimeType: 'image/jpeg',
+      auditType: state.visionAuditType,
+      imageStats: state.visionImageStats,
+      profile: state.profile,
+      airQuality: state.airQuality,
+      language: state.language,
+      apiKey: state.sessionGeminiKey || undefined
+    });
+
+    const fixesHtml = (res.priorityFixes || [])
+      .map(
+        (f) => `
+        <div class="vision-fix-card">
+          <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <span class="badge reduction">${escapeHtml(f.impact)}</span>
+            <span class="badge">${escapeHtml(f.cost)}</span>
+          </div>
+          <strong>${escapeHtml(f.title)}</strong>
+          <p>${escapeHtml(f.step)}</p>
+        </div>`
+      )
+      .join('');
+
+    wrap.innerHTML = `
+      <div class="vision-report">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <h3 class="card-title" style="font-size:0.98rem;">${escapeHtml(res.headline)}</h3>
+          <span class="risk-badge ${escapeHtml(res.riskLevel || 'High')}">${escapeHtml(res.riskLevel || 'High')} Risk · -${res.estimatedPm25DropPct || 65}% PM2.5 potential</span>
+        </div>
+        <ul class="vision-obs-list">
+          ${(res.detectedObservations || []).map((o) => `<li>${escapeHtml(o)}</li>`).join('')}
+        </ul>
+        <div class="vision-fixes-grid">${fixesHtml}</div>
+        <div class="hack-impact-box">
+          <strong>Direct Impact:</strong> ${escapeHtml(res.directImpactSummary)}
+          <div class="text-muted" style="font-size:0.72rem; margin-top:4px;">Engine: ${escapeHtml(res.model || 'Aero Vision')}</div>
+        </div>
+      </div>
+    `;
+    heroAvatar?.triggerAction('purify');
+    showToast('Vision Audit complete!');
+  } catch (err) {
+    wrap.innerHTML = `<div class="vision-empty-state"><strong>Audit failed:</strong> ${escapeHtml(err.message)}</div>`;
+  } finally {
+    setAiPrismActive(false);
+    btn.disabled = false;
+    btn.textContent = 'Run Vision Audit';
+  }
+}
+
+function handleDownloadPoster() {
+  if (!state.airQuality) return;
+  const impact = computeClientImpact();
+  generateAndDownloadSmogPoster({
+    airQuality: state.airQuality,
+    impact,
+    householdCount: state.householdCount,
+    language: state.language
+  });
+  heroAvatar?.triggerAction('celebrate');
+  showToast('Downloaded shareable Smog Action Poster PNG!');
+}
+
 async function loadCityAirQuality(cityQuery) {
   try {
     const report = await apiGet(`/api/air-quality?city=${encodeURIComponent(cityQuery)}`);
@@ -1209,6 +1415,11 @@ function wireEvents() {
       if (btn.dataset.spotPrompt) {
         switchTab('advisor');
         sendChatMessage(btn.dataset.spotPrompt);
+      } else if (btn.dataset.spotVision) {
+        switchTab('iaq');
+        document.getElementById('visionDropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (btn.dataset.spotPoster) {
+        handleDownloadPoster();
       } else if (btn.dataset.spotAction) {
         switchTab('overview');
         triggerAvatarAction(btn.dataset.spotAction, null, { speak: true });
@@ -1221,6 +1432,46 @@ function wireEvents() {
       }
     });
   });
+
+  // Live GPS Locate Me
+  document.getElementById('locateMeBtn')?.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showToast('Geolocation is not supported in this browser.');
+      return;
+    }
+    const btn = document.getElementById('locateMeBtn');
+    btn.classList.add('locating');
+    showToast('Detecting your exact location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        btn.classList.remove('locating');
+        loadCoordsAirQuality(pos.coords.latitude, pos.coords.longitude);
+      },
+      (err) => {
+        btn.classList.remove('locating');
+        showToast(`Location unavailable (${err.message}). Choose any city instead.`);
+      },
+      { timeout: 8000, maximumAge: 60000 }
+    );
+  });
+
+  // Shareable Smog Poster PNG buttons
+  document.getElementById('downloadPosterBtn')?.addEventListener('click', handleDownloadPoster);
+  document.getElementById('downloadPosterImpactBtn')?.addEventListener('click', handleDownloadPoster);
+
+  // Multimodal Vision Audit controls
+  document.querySelectorAll('#visionAuditTypeSelector button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#visionAuditTypeSelector button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.visionAuditType = btn.dataset.audit;
+    });
+  });
+  document.getElementById('visionFileInput')?.addEventListener('change', (e) => {
+    loadVisionFile(e.target.files?.[0]);
+  });
+  document.getElementById('visionSampleBtn')?.addEventListener('click', loadSampleVisionPhoto);
+  document.getElementById('runVisionAuditBtn')?.addEventListener('click', runVisionAudit);
 
   // Language Switcher
   document.querySelectorAll('#langSwitcher button').forEach((btn) => {

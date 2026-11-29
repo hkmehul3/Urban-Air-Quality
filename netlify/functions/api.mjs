@@ -3,10 +3,23 @@ import {
   generateChatReply,
   generateDailyRoutine,
   generateCommunityBrief,
+  generateVisionAudit,
   getEngineStatus,
   IAQ_HACKS,
   SUSTAINABLE_SWAPS
 } from '../../lib/aiEngine.js';
+
+// Gentle per-IP in-memory sliding window guard for server-key AI calls (30 req / 5 min)
+const rateBucket = new Map();
+function checkRateLimit(ip, limit = 30, windowMs = 5 * 60 * 1000) {
+  const now = Date.now();
+  const key = ip || 'anon';
+  const hits = (rateBucket.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= limit) return false;
+  hits.push(now);
+  rateBucket.set(key, hits);
+  return true;
+}
 
 function getEnv(key) {
   if (typeof globalThis.Netlify?.env?.get === 'function') {
@@ -25,12 +38,13 @@ function jsonResponse(data, status = 200) {
   });
 }
 
-export default async (req) => {
+export default async (req, context) => {
   try {
     const url = new URL(req.url);
     const pathname = url.pathname;
     const method = req.method.toUpperCase();
     const serverKey = getEnv('GEMINI_API_KEY') || null;
+    const clientIp = context?.ip || req.headers.get('x-nf-client-connection-ip') || 'local';
 
     if (pathname === '/api/health' && method === 'GET') {
       const status = getEngineStatus();
@@ -63,7 +77,10 @@ export default async (req) => {
     if (pathname === '/api/air-quality' && method === 'GET') {
       const city = url.searchParams.get('city') || 'delhi';
       const preferLive = url.searchParams.get('live') !== 'false';
-      const report = await getAirQualityReport(city, { preferLive });
+      const lat = url.searchParams.get('lat');
+      const lon = url.searchParams.get('lon');
+      const label = url.searchParams.get('label');
+      const report = await getAirQualityReport(city, { preferLive, lat, lon, label });
       return jsonResponse(report);
     }
 
@@ -79,6 +96,7 @@ export default async (req) => {
       if (!body.message || !String(body.message).trim()) {
         return jsonResponse({ error: 'Message is required.' }, 400);
       }
+      const useKey = body.apiKey || (checkRateLimit(clientIp) ? serverKey : null);
       const result = await generateChatReply({
         message: String(body.message).trim(),
         history: body.history || [],
@@ -86,24 +104,26 @@ export default async (req) => {
         airQuality: body.airQuality || null,
         activeSwaps: body.activeSwaps || [],
         language: body.language || 'en',
-        apiKey: body.apiKey || serverKey
+        apiKey: useKey
       });
       return jsonResponse(result);
     }
 
     if (pathname === '/api/routine' && method === 'POST') {
       const body = await req.json().catch(() => ({}));
+      const useKey = body.apiKey || (checkRateLimit(clientIp) ? serverKey : null);
       const result = await generateDailyRoutine({
         profile: body.profile || {},
         airQuality: body.airQuality || null,
         dayType: body.dayType || 'workday',
-        apiKey: body.apiKey || serverKey
+        apiKey: useKey
       });
       return jsonResponse(result);
     }
 
     if (pathname === '/api/community-brief' && method === 'POST') {
       const body = await req.json().catch(() => ({}));
+      const useKey = body.apiKey || (checkRateLimit(clientIp) ? serverKey : null);
       const result = await generateCommunityBrief({
         profile: body.profile || {},
         airQuality: body.airQuality || null,
@@ -111,7 +131,23 @@ export default async (req) => {
         householdCount: body.householdCount || 50,
         channel: body.channel || 'whatsapp',
         language: body.language || 'en',
-        apiKey: body.apiKey || serverKey
+        apiKey: useKey
+      });
+      return jsonResponse(result);
+    }
+
+    if (pathname === '/api/vision-audit' && method === 'POST') {
+      const body = await req.json().catch(() => ({}));
+      const useKey = body.apiKey || (checkRateLimit(clientIp) ? serverKey : null);
+      const result = await generateVisionAudit({
+        imageBase64: body.imageBase64 || '',
+        mimeType: body.mimeType || 'image/jpeg',
+        auditType: body.auditType || 'room',
+        imageStats: body.imageStats || null,
+        profile: body.profile || {},
+        airQuality: body.airQuality || null,
+        language: body.language || 'en',
+        apiKey: useKey
       });
       return jsonResponse(result);
     }

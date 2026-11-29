@@ -1,94 +1,103 @@
-# BreatheWise — GenAI Urban Air Quality & Winter Smog Assistant
+# BreatheWise — GenAI Urban Air Quality & Winter Smog Intelligence
 
-> A zero-dependency full-stack GenAI assistant helping families and urban communities navigate severe winter smog with low-emission daily routines, a live 3D indoor air-flow simulator, a voice-interactive 3D Air Guardian (**Aero**), multilingual support (**English · हिन्दी · Hinglish**), and transparent personal & neighborhood impact quantification.
+[![Live Demo](https://img.shields.io/badge/Live%20App-Netlify%20Production-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://breathewise-urban-air-quality.netlify.app)
+[![GenAI](https://img.shields.io/badge/GenAI-Gemini%202.5%20Flash%20%2B%20Vision-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20npm%20Packages-34C759?style=for-the-badge)](./package.json)
+[![Languages](https://img.shields.io/badge/Multilingual-EN%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20%7C%20Hinglish-AF52DE?style=for-the-badge)](./public/i18n.js)
 
-**Live Deployed App:** https://breathewise-urban-air-quality.netlify.app  
-**Demo Video:** _[Paste your Unlisted YouTube or Public Google Drive video link here]_
+> A zero-dependency full-stack GenAI platform helping families and urban communities navigate severe winter smog with a **voice-interactive 3D Air Guardian ("Aero")**, **Multimodal Gemini Vision Room/Sky Auditing**, a **live 3D Indoor Air-Flow Physics Simulator**, **GPS live telemetry**, **1-click shareable Smog Action Posters**, and **transparent household & neighborhood impact math**.
+
+- **Live Deployed App:** https://breathewise-urban-air-quality.netlify.app
+- **Demo Video:** _[Paste your Unlisted YouTube or Public Google Drive video link here]_
+
+---
+
+## Visual Showcase
+
+| 3D Air Guardian "Aero" & Liquid Glass Overview | 3D Isometric Home Air-Flow Physics Simulator | OLED Dark Mode Grounded Aero AI |
+| :---: | :---: | :---: |
+| ![Overview 3D Aero](./docs/screenshots/overview-3d-aero.jpg) | ![3D Home Simulator](./docs/screenshots/3d-home-simulator.jpg) | ![Aero AI Dark Mode](./docs/screenshots/aero-ai-dark.jpg) |
 
 ---
 
 ## The Problem
-During severe winter thermal inversions, urban `PM2.5` spikes to hazardous levels—yet standard AQI apps only show a red number. Families still struggle with:
-- **Ventilation timing:** Airing out rooms at dawn pulls peak inversion smog indoors.
-- **Hidden indoor pollution:** Gas frying, incense/coils, dry sweeping, and leaky sliding windows often make indoor air worse than outdoors.
-- **Generic advice:** Infants, elderly parents, and asthmatics need tailored protection matched to their real home setup and budget.
-- **Unclear impact:** Households and RWAs rarely see how much lung exposure and local emissions their sustainable habits actually cut.
+During severe winter thermal inversions, urban `PM2.5` spikes to hazardous levels—yet standard AQI apps only display a scary red number. Families still struggle with:
+1. **Ventilation timing:** Opening windows at dawn pulls peak thermal-inversion smog straight into bedrooms.
+2. **Hidden indoor pollution:** Gas frying, burning incense/coils, dry sweeping, and leaky sliding windows routinely push indoor `PM2.5` worse than outdoors.
+3. **One-size-fits-all guidance:** Households with infants, seniors, or asthma on real budgets need tailored, evidence-based action—not generic advice.
+4. **Action-to-impact disconnect:** Families and apartment RWAs rarely see how much lung exposure and hyper-local emissions their sustainable choices actually prevent.
 
 ---
 
-## Key Features
+## Key Capabilities
 
-### 1. Smog Overview & Proactive Intelligence Brief
-- **Live + Fallback Telemetry:** Fetches real-time global air quality via the free Open-Meteo Geocoding & Air Quality API, with seamless fallback to scientifically modeled winter diurnal inversion curves across 11 global smog hubs + any custom city.
-- **24-Hour Winter Smog Forecast:** Interactive SVG chart highlighting the **Safest Midday Ventilation Window** vs. **Peak Thermal Inversion Smog**, plus unprotected cigarette-equivalent exposure and WHO `15 µg/m³` comparison.
-- **Proactive 3-Tile Intelligence Brief:** Glanceable *Right Now*, *Cleanest Window*, and *Highest-Impact Move* cards tailored to your city and household profile.
-
-### 2. Voice-Interactive 3D Air Guardian ("Aero")
-- Real-time 60 FPS perspective-projected **3D avatar** (`public/avatar3d.js`) with drag-to-orbit rotation, cursor-tracking eyes, automatic 3D N95 respirator when AQI > 150, and 4 interactive actions (**Mask Up**, **Purify**, **Ventilate**, **Celebrate**).
-- **Talk to Aero** (`public/voiceEngine.js`): Browser-native Web Speech API voice input & spoken replies with live 3D listening radar waves and a bouncing 5-bar visor equalizer.
-
-### 3. Grounded GenAI Advisor ("Aero AI") + Quick Spotlight (`⌘K`)
-- Integrates directly with **Google Gemini (`gemini-2.5-flash`)** when `GEMINI_API_KEY` is provided (via `.env` or the in-app Intelligence Engine modal), with automatic fallback to **BreatheWise Intelligence** when offline or without a key.
-- Grounded in your location, AQI, household vulnerabilities, home type, purifier status, cooking fuel, commute, and budget—attaching an **Impact Pill** and one-click action button to replies.
-- Press **`⌘K` / `Ctrl+K`** anywhere to open Spotlight Quick Command.
-
-### 4. Interactive 3D Home Air-Flow & Smog Simulator + IAQ Playbook
-- Real-time 60 FPS isometric cutaway **3D apartment simulator** (`public/room3d.js`) powered by an indoor `PM2.5` mass-balance model:
-  $$C_{\text{in}} = \frac{a \cdot P \cdot C_{\text{out}} + S_{\text{indoor}}}{a + k_{\text{dep}} + \text{CADR}_{\text{ach}}}$$
-- Toggle **Windows (Open / Leaky / EPDM Sealed)**, **Filtration (Off / DIY Corsi-Rosenthal Box / True HEPA)**, **Kitchen Cooking (Gas Frying vs. Induction + Exhaust Hood)**, **Dry Broom vs. Wet Mop**, and **Incense/Coils** to watch smog thicken or clear live against WHO safe limits.
-- Paired with an evidence-based, budget-filterable **Indoor Air Quality Playbook**.
-
-### 5. Low-Emission Daily Routine & Community Impact Multiplier
-- **6-Block Timed Routine (`Work & School`, `Weekend`, `Severe Alert`)** synced to hourly inversion physics with habit tracking and `CO₂e` + `PM2.5` savings per step.
-- **Sustainable Alternatives & 1–500 Family Multiplier:** Quantifies personal lung-exposure drop, avoided cigarette-equivalents, winter `CO₂e` / `PM2.5` / `NOₓ` saved, and generates shareable **WhatsApp, Email, or RWA Noticeboard** briefs.
-
-### 6. Multilingual Mode & Apple-Grade Liquid Glass UI
-- One-click **`EN | हिन्दी | Hinglish`** switcher translating UI, Aero's voice, GenAI replies, and community notices.
-- Frosted glass vibrancy, SF-style inline vector icons, adaptive atmospheric backgrounds, and **Light / OLED Dark Mode**.
+1. **Voice-Interactive 3D Air Guardian ("Aero")** (`public/avatar3d.js`, `public/voiceEngine.js`)
+   - 60 FPS perspective-projected 3D character with drag-to-orbit, cursor-tracking eyes, automatic 3D N95 mask above AQI 150, and 4 interactive 3D actions (**Mask Up**, **Purify**, **Ventilate**, **Celebrate**).
+   - **Talk to Aero:** Web Speech API voice input & spoken replies with live 3D listening radar waves and a bouncing 5-bar visor voice equalizer.
+2. **Multimodal Gemini 2.5 Flash Vision Audit ("Snap & Audit Room / Sky")** (`POST /api/vision-audit`)
+   - Upload or snap a photo of your **room/window**, **kitchen**, or **outdoor smog sky** (or click **Load Sample Photo**) for an instant visual audit listing detected risks, budget-tiered fixes, and estimated `PM2.5` reduction.
+3. **Interactive 3D Home Air-Flow & Smog Simulator** (`public/room3d.js`)
+   - 60 FPS isometric cutaway apartment running real indoor `PM2.5` mass-balance physics:
+     $$C_{\text{in}} = \frac{a \cdot P \cdot C_{\text{out}} + S_{\text{indoor}}}{a + k_{\text{dep}} + \text{CADR}_{\text{ach}}}$$
+   - Toggle **Open / Leaky / EPDM-Sealed Windows**, **Off / DIY Corsi-Rosenthal Box / True HEPA**, **Gas Frying vs. Induction + Exhaust Hood**, **Dry Broom vs. Wet Mop**, and **Incense/Coils** to watch indoor haze clear live toward WHO `≤15 µg/m³` safe limits.
+4. **Live GPS Location & 24-Hour Winter Smog Forecast** (`lib/airQualityData.js`)
+   - 1-click **GPS Locate Me** + live Open-Meteo Geocoding & Air Quality API (with seamless fallback to modeled winter inversion curves across 11 global smog hubs + any custom city).
+   - Highlights the **Safest Midday Ventilation Window** vs. **Peak Thermal Inversion** plus cigarette-equivalent exposure.
+5. **Grounded Aero AI Advisor (`⌘K` Spotlight) & Timed Low-Emission Routine** (`lib/aiEngine.js`)
+   - Grounded in live city telemetry and household profile; returns quantified **Impact Pills** and one-click app actions.
+   - Structured JSON mode generates a 6-block daily routine (`Work & School`, `Weekend`, `Severe Alert`) with habit tracking and `CO₂e` savings.
+6. **Community Multiplier (1–500 Families), Multilingual Mode & 1-Click Shareable Poster PNG** (`public/posterGenerator.js`, `public/i18n.js`)
+   - One-click **`EN | हिन्दी | Hinglish`** switching across UI, voice, AI replies, and WhatsApp/RWA community briefs.
+   - Generates a high-res `1080×1350` downloadable **Family & RWA Winter Smog Action Poster PNG** for WhatsApp groups and noticeboards.
 
 ---
 
-## Quick Start (Zero Dependencies)
+## System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["Client SPA (Apple Liquid Glass · Light/Dark · Zero Deps)"]
+    UI["Overview · Aero AI · Routine · 3D Lab · Impact"]
+    G3D["3D Aero Avatar & 3D Home Physics Engine"]
+    VOICE["Web Speech Voice + 1080x1350 Poster Gen"]
+  end
+
+  subgraph API["Serverless / Local API (Netlify Functions v2 + server.js)"]
+    ROUTER["/api/air-quality · /api/chat · /api/routine\n/api/community-brief · /api/vision-audit"]
+  end
+
+  subgraph Services["Intelligence & Telemetry Layer"]
+    GEMINI["Google Gemini 2.5 Flash\n(Text · Structured JSON · Vision)"]
+    METEO["Open-Meteo Air Quality\n& Reverse Geocoding"]
+    LOCAL["WHO / EPA Physics &\nLocal Intelligence Fallback"]
+  end
+
+  UI --> ROUTER
+  G3D --> UI
+  VOICE --> UI
+  ROUTER --> GEMINI
+  ROUTER --> METEO
+  ROUTER --> LOCAL
+```
+
+---
+
+## Quick Start & Tests (Zero External Dependencies)
 
 Requires **Node.js 18+**. No `npm install` needed!
 
 ```bash
-git clone <your-public-repo-url>
-cd urban-air-quality-assistant
+git clone https://github.com/hkmehul3/Urban-Air-Quality.git
+cd Urban-Air-Quality
 node server.js
 ```
 
 Open **http://localhost:3456** in your browser.
 
-### Optional: Enable Live Google Gemini API
-Copy `.env.example` to `.env` and add your key (or paste a session-only key inside the top-right **Local AI** button in the app):
-
+### Run Automated Test Suite
 ```bash
-cp .env.example .env
-# Add GEMINI_API_KEY=your_key_here inside .env
+npm test
 ```
 
----
-
-## Project Structure (~350 KB Total)
-
-```text
-urban-air-quality-assistant/
-├── server.js               # Zero-dependency Node HTTP server & REST API
-├── lib/
-│   ├── airQualityData.js   # Open-Meteo live fetcher + winter diurnal inversion model
-│   ├── aiEngine.js         # Google Gemini REST integration + grounded Local Intelligence
-│   └── knowledgeBase.js    # Evidence-based IAQ hacks, swaps & emission math
-├── public/
-│   ├── index.html          # Responsive Liquid Glass SPA + Spotlight (Cmd+K)
-│   ├── styles.css          # Adaptive Light & OLED Dark Mode design system
-│   ├── app.js              # State, interactive views, voice & simulator wiring
-│   ├── avatar3d.js         # Real-time 3D Air Guardian ("Aero") & ambient particles
-│   ├── room3d.js           # 3D isometric apartment air-flow & PM2.5 physics simulator
-│   ├── voiceEngine.js      # Web Speech API microphone & TTS engine
-│   ├── i18n.js             # English, Hindi (हिन्दी), and Hinglish translations
-│   └── charts.js           # Custom SVG AQI gauge, 24h forecast & exposure bars
-├── package.json
-├── .env.example
-└── .gitignore
-```
+### Enable Live Google Gemini API (Optional)
+Set `GEMINI_API_KEY` in `.env` (see `.env.example`), in Netlify Environment Variables, or paste a session-only key inside the top-right **Local AI** settings modal in the app.

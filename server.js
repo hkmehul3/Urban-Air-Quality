@@ -8,6 +8,7 @@ import {
   generateChatReply,
   generateDailyRoutine,
   generateCommunityBrief,
+  generateVisionAudit,
   getEngineStatus,
   IAQ_HACKS,
   SUSTAINABLE_SWAPS
@@ -158,7 +159,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/air-quality' && req.method === 'GET') {
       const city = url.searchParams.get('city') || 'delhi';
       const preferLive = url.searchParams.get('live') !== 'false';
-      const report = await getAirQualityReport(city, { preferLive });
+      const lat = url.searchParams.get('lat');
+      const lon = url.searchParams.get('lon');
+      const label = url.searchParams.get('label');
+      const report = await getAirQualityReport(city, { preferLive, lat, lon, label });
       return sendJson(res, 200, report);
     }
 
@@ -205,6 +209,21 @@ const server = http.createServer(async (req, res) => {
         activeSwaps: body.activeSwaps || [],
         householdCount: body.householdCount || 50,
         channel: body.channel || 'whatsapp',
+        language: body.language || 'en',
+        apiKey: body.apiKey || null
+      });
+      return sendJson(res, 200, result);
+    }
+
+    if (pathname === '/api/vision-audit' && req.method === 'POST') {
+      const body = await readJsonBody(req, 4 * 1024 * 1024);
+      const result = await generateVisionAudit({
+        imageBase64: body.imageBase64 || '',
+        mimeType: body.mimeType || 'image/jpeg',
+        auditType: body.auditType || 'room',
+        imageStats: body.imageStats || null,
+        profile: body.profile || {},
+        airQuality: body.airQuality || null,
         language: body.language || 'en',
         apiKey: body.apiKey || null
       });

@@ -1773,3 +1773,143 @@ html[data-theme="dark"] .action-icon-box.tone-teal { color: #64d2ff; }
     animation: none !important;
   }
 }
+
+/* Locate Me GPS Button */
+.locate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.locate-btn:hover {
+  background: var(--accent-soft);
+  transform: scale(1.06);
+}
+
+.locate-btn.locating {
+  animation: micPulse 1.1s ease-in-out infinite;
+}
+
+/* Multimodal Gemini Vision Audit Card */
+.vision-audit-card {
+  border-radius: var(--radius-xl);
+}
+
+.vision-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.vision-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 210px;
+  border-radius: 18px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.vision-dropzone:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.vision-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 20px;
+}
+
+.vision-placeholder strong {
+  font-size: 0.88rem;
+}
+
+.vision-placeholder small {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.vision-preview-img {
+  width: 100%;
+  height: 210px;
+  object-fit: cover;
+  display: block;
+}
+
+.vision-empty-state {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.vision-report {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vision-obs-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+}
+
+.vision-obs-list li {
+  margin-bottom: 4px;
+}
+
+.vision-fixes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vision-fix-card {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vision-fix-card strong {
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.vision-fix-card p {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 980px) {
+  .vision-layout,
+  .vision-fixes-grid {
+    grid-template-columns: 1fr;
+  }
+}

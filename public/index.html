@@ -31,8 +31,10 @@
           <kbd>⌘K</kbd>
         </button>
 
-        <form class="city-picker" id="citySearchForm" title="Switch city or enter any urban location">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon-muted"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        <form class="city-picker" id="citySearchForm" title="Switch city, search any city, or use your exact GPS location">
+          <button type="button" class="locate-btn" id="locateMeBtn" title="Use my live GPS location" aria-label="Use my live GPS location">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7" stroke-opacity="0.35"/></svg>
+          </button>
           <select id="citySelect" aria-label="Choose curated city"></select>
           <input type="text" id="customCityInput" placeholder="Any city…" aria-label="Search custom city" />
         </form>
@@ -212,6 +214,7 @@
             <p class="card-subtitle" data-i18n="exposureSub">Real-time PM2.5 reduction from your active sustainable switches and daily habits</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="pill-btn small" id="downloadPosterBtn" title="Download shareable PNG poster for WhatsApp or Fridge">Download Poster PNG</button>
             <button type="button" class="pill-btn small primary" data-jump-tab="iaq">Open 3D Home Lab</button>
             <button type="button" class="pill-btn small" data-jump-tab="impact" data-i18n="adjustChoices">Customize Impact</button>
           </div>
@@ -391,6 +394,53 @@
         </div>
       </div>
 
+      <!-- Multimodal Gemini Vision Room / Sky Audit -->
+      <div class="card vision-audit-card apple-ai-surface" style="margin-top:20px;">
+        <div class="card-header">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h2 class="card-title section-display">Multimodal Vision Audit</h2>
+              <span class="badge low-cost">Gemini 2.5 Flash Vision</span>
+            </div>
+            <p class="card-subtitle">
+              Snap or upload a photo of your room, kitchen, or outside smog sky for an instant AI indoor air quality inspection &amp; fix list.
+            </p>
+          </div>
+          <div class="segmented" id="visionAuditTypeSelector" role="group" aria-label="Audit Type">
+            <button type="button" class="active" data-audit="room">Room / Window</button>
+            <button type="button" data-audit="kitchen">Kitchen</button>
+            <button type="button" data-audit="sky">Outdoor Sky</button>
+          </div>
+        </div>
+
+        <div class="vision-layout">
+          <div class="vision-upload-col">
+            <label class="vision-dropzone" id="visionDropzone" for="visionFileInput">
+              <input type="file" id="visionFileInput" accept="image/*" hidden />
+              <img id="visionPreviewImg" class="vision-preview-img" alt="Uploaded room or sky preview" hidden />
+              <div class="vision-placeholder" id="visionPlaceholder">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent);"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+                <strong>Upload or Snap Photo</strong>
+                <small>Room window, stove/kitchen, or outdoor haze</small>
+              </div>
+            </label>
+            <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+              <button type="button" class="pill-btn small" id="visionSampleBtn">Load Sample Photo</button>
+              <button type="button" class="pill-btn small primary" id="runVisionAuditBtn" disabled>Run Vision Audit</button>
+            </div>
+          </div>
+
+          <div class="vision-result-col" id="visionResultWrap">
+            <div class="vision-empty-state">
+              <strong>Ready to inspect your space</strong>
+              <p class="card-subtitle" style="margin-top:4px;">
+                Upload a photo (or tap <strong>Load Sample Photo</strong>) and run Vision Audit to detect draft leaks, combustion risks, or optical smog haze with tailored PM2.5 reductions.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="filter-bar" style="margin-top:22px;">
         <div>
           <h2 class="card-title section-display" data-i18n="hacksTitle">Indoor Air Quality Playbook</h2>
@@ -466,7 +516,10 @@
                 <button type="button" data-channel="email">Email</button>
                 <button type="button" data-channel="noticeboard">RWA Flyer</button>
               </div>
-              <button type="button" class="pill-btn primary small" id="generateBriefBtn">Generate Brief</button>
+              <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                <button type="button" class="pill-btn small" id="downloadPosterImpactBtn">Download Poster PNG</button>
+                <button type="button" class="pill-btn primary small" id="generateBriefBtn">Generate Brief</button>
+              </div>
             </div>
 
             <div id="briefResultWrap" hidden>
@@ -503,6 +556,14 @@
         <button type="button" class="spotlight-item" data-spot-tab="iaq" data-spot-preset="sanctuary">
           <span>Launch 3D Home Simulator (Clean-Air Sanctuary)</span>
           <small>3D Lab</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-vision="true">
+          <span>Run Multimodal Vision Audit (Room / Sky Photo)</span>
+          <small>Gemini Vision</small>
+        </button>
+        <button type="button" class="spotlight-item" data-spot-poster="true">
+          <span>Download Shareable Family &amp; RWA Smog Poster (PNG)</span>
+          <small>Share</small>
         </button>
         <button type="button" class="spotlight-item" data-spot-action="purify">
           <span>Trigger Aero 3D Purify Burst</span>
