@@ -75,6 +75,7 @@ test('GenAI advisor handles multilingual replies, impact badges, and one-click a
     language: 'en'
   });
   assert.ok(asthma.impactBadge.label.includes('65'));
+  assert.ok(Array.isArray(asthma.groundingSources) && asthma.groundingSources.length >= 4);
 });
 
 test('Routine generator and community brief return structured valid outputs', async () => {

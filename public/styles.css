@@ -1909,7 +1909,167 @@ html[data-theme="dark"] .action-icon-box.tone-teal { color: #64d2ff; }
 
 @media (max-width: 980px) {
   .vision-layout,
-  .vision-fixes-grid {
+  .vision-fixes-grid,
+  .readiness-layout,
+  .commute-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Notify Me Mini Button */
+.mini-notify-btn {
+  border: 1px solid rgba(52, 199, 89, 0.35);
+  background: var(--surface-solid);
+  color: var(--good);
+  font-family: inherit;
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mini-notify-btn:hover {
+  background: var(--good);
+  color: #ffffff;
+}
+
+/* Family Smog Readiness Score Ring */
+.readiness-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 22px;
+  align-items: center;
+}
+
+.readiness-ring-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.readiness-svg {
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.readiness-meta strong {
+  display: block;
+  font-size: 0.92rem;
+  letter-spacing: -0.015em;
+}
+
+.readiness-meta small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Commute Mode Exposure & Emission Comparator */
+.commute-slider-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.commute-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.commute-tile {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.2s var(--spring), border-color 0.2s ease;
+}
+
+.commute-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+}
+
+.commute-tile.best-choice {
+  border-color: var(--good);
+  background: linear-gradient(180deg, var(--surface-solid) 0%, var(--good-soft) 100%);
+}
+
+.commute-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.commute-head strong {
+  font-size: 0.87rem;
+}
+
+.commute-stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.commute-stat strong {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.commute-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.commute-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s var(--spring);
+}
+
+/* Transparent Grounding Sources Drawer inside Aero AI */
+.ai-sources-drawer {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.ai-sources-drawer summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-sources-drawer summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-sources-drawer ul {
+  margin: 7px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }

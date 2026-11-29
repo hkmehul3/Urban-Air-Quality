@@ -56,6 +56,10 @@ const state = {
   visionAuditType: 'room',
   visionImageDataUrl: '',
   visionImageStats: null,
+  commuteKm: 16,
+  commuteMaskOn: true,
+  sanctuaryTested: false,
+  deferredInstallPrompt: null,
   serverHealth: null,
   sessionGeminiKey: sessionStorage.getItem('breathewise_gemini_key') || ''
 };
@@ -430,12 +434,131 @@ function triggerAvatarAction(action, customSpeech = null, { speak = false } = {}
   setAvatarSpeech(set[action] || set.wave, { speak });
 }
 
+function computeSmogReadinessScore() {
+  const p = state.profile;
+  const filtrationPts = p.hasPurifier || state.sanctuaryTested ? 25 : 8;
+  const routinePts = Math.min(25, Math.round((state.routineDoneIds.size / 6) * 25));
+  const swapPts = Math.min(30, state.activeSwaps.length * 6);
+  const lifestylePts =
+    10 +
+    (p.cookingFuel !== 'LPG / Piped Gas' && p.cookingFuel !== 'Solid Fuel / Biomass' ? 5 : 0) +
+    (p.commuteMode !== 'Car' ? 5 : 0);
+
+  const score = Math.min(100, filtrationPts + routinePts + swapPts + lifestylePts);
+  const tier =
+    score >= 85 ? 'Resilient' : score >= 70 ? 'Protected' : score >= 48 ? 'Adapting' : 'Vulnerable';
+  const color = score >= 85 ? '#30d158' : score >= 70 ? '#0a84ff' : score >= 48 ? '#ff9f0a' : '#ff453a';
+  return { score, tier, color, filtrationPts, routinePts, swapPts, lifestylePts };
+}
+
+function renderReadinessRing() {
+  const wrap = document.getElementById('readinessRingWrap');
+  if (!wrap) return;
+  const r = computeSmogReadinessScore();
+  const radius = 31;
+  const circ = 2 * Math.PI * radius;
+  const offset = circ * (1 - r.score / 100);
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 78 78" class="readiness-svg" role="img" aria-label="Smog Readiness Score ${r.score} out of 100">
+      <circle cx="39" cy="39" r="${radius}" fill="none" stroke="rgba(128,128,128,0.18)" stroke-width="7"/>
+      <circle cx="39" cy="39" r="${radius}" fill="none" stroke="${r.color}" stroke-width="7" stroke-linecap="round"
+        stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        transform="rotate(-90 39 39)"/>
+      <text x="39" y="43" text-anchor="middle" fill="currentColor" font-size="19" font-weight="800" font-family="var(--font-mono)">${r.score}</text>
+    </svg>
+    <div class="readiness-meta">
+      <span class="intel-kicker" style="color:${r.color};">${escapeHtml(r.tier)}</span>
+      <strong>Smog Readiness</strong>
+      <small>Score / 100 · Live</small>
+    </div>
+  `;
+}
+
+function renderCommuteComparator() {
+  const grid = document.getElementById('commuteCompareRows');
+  const lbl = document.getElementById('commuteKmLabel');
+  if (!grid) return;
+
+  const km = state.commuteKm || 16;
+  const pm25 = state.airQuality?.current?.pm25 ?? 180;
+  const maskFactor = state.commuteMaskOn ? 0.12 : 1.0;
+  if (lbl) lbl.textContent = `${km} km / day`;
+
+  // 5 workdays * 14 winter weeks = 70 commute days
+  const WINTER_DAYS = 70;
+  const modes = [
+    {
+      name: 'Solo Petrol Car',
+      tag: 'Baseline',
+      co2PerKm: 0.175,
+      fuelInrPerKm: 9.2,
+      // avg 25 km/h -> duration hours; rest breathing 0.55 m3/h; cabin 0.78x outdoor PM2.5
+      inhaledUgPerTrip: pm25 * 0.78 * (km / 24) * 0.55 * maskFactor,
+      barColor: '#ff453a'
+    },
+    {
+      name: '3-Family Carpool',
+      tag: 'Easy Swap',
+      co2PerKm: 0.058,
+      fuelInrPerKm: 3.1,
+      inhaledUgPerTrip: pm25 * 0.78 * (km / 24) * 0.55 * maskFactor,
+      barColor: '#ff9f0a'
+    },
+    {
+      name: 'Metro / Electric Bus',
+      tag: 'Best Overall',
+      co2PerKm: 0.028,
+      fuelInrPerKm: 2.5,
+      // filtered AC coach 0.48x outdoor PM2.5
+      inhaledUgPerTrip: pm25 * 0.48 * (km / 28) * 0.55 * maskFactor,
+      barColor: '#30d158',
+      best: true
+    },
+    {
+      name: 'E-Bike (Midday Window)',
+      tag: 'Zero Tailpipe',
+      co2PerKm: 0.008,
+      fuelInrPerKm: 0.6,
+      // midday dip ~0.65x outdoor PM2.5, light pedaling 0.9 m3/h
+      inhaledUgPerTrip: pm25 * 0.65 * (km / 20) * 0.9 * maskFactor,
+      barColor: '#0a84ff'
+    }
+  ];
+
+  const baseCo2Winter = modes[0].co2PerKm * km * WINTER_DAYS;
+  const baseFuelWinter = modes[0].fuelInrPerKm * km * WINTER_DAYS;
+
+  grid.innerHTML = modes
+    .map((m) => {
+      const co2Winter = Math.round(m.co2PerKm * km * WINTER_DAYS);
+      const savedInr = Math.max(0, Math.round(baseFuelWinter - m.fuelInrPerKm * km * WINTER_DAYS));
+      const co2Pct = Math.max(5, Math.round((co2Winter / Math.max(1, baseCo2Winter)) * 100));
+      const inhaled = m.inhaledUgPerTrip.toFixed(1);
+      return `
+        <div class="commute-tile ${m.best ? 'best-choice' : ''}">
+          <div class="commute-head">
+            <strong>${escapeHtml(m.name)}</strong>
+            <span class="badge ${m.best ? 'free' : ''}">${escapeHtml(m.tag)}</span>
+          </div>
+          <div class="commute-stat"><span>Inhaled PM2.5 / trip</span><strong>${inhaled} µg</strong></div>
+          <div class="commute-stat"><span>Winter CO₂e (14 wks)</span><strong>${co2Winter} kg</strong></div>
+          <div class="commute-stat"><span>Winter Fuel Saved</span><strong class="text-good">₹${savedInr.toLocaleString()}</strong></div>
+          <div class="commute-bar-track"><div class="commute-bar-fill" style="width:${co2Pct}%; background:${m.barColor};"></div></div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
 function renderOverview() {
   const aq = state.airQuality;
   if (!aq) return;
 
   syncAvatarsWithTelemetry();
   renderIntelligenceBrief();
+  renderReadinessRing();
+  renderCommuteComparator();
 
   document.body.dataset.aqiLevel = aq.current.level || 'moderate';
   document.getElementById('heroCityName').textContent = aq.city.name;
@@ -626,12 +749,19 @@ function renderChatMessages() {
              <button type="button" class="pill-btn small primary" data-ai-action-idx="${idx}">${escapeHtml(m.suggestedAction.label)} →</button>
            </div>`
         : '';
+      const sourcesHtml = Array.isArray(m.groundingSources) && m.groundingSources.length
+        ? `<details class="ai-sources-drawer">
+             <summary>Grounded Telemetry &amp; Scientific Sources (${m.groundingSources.length})</summary>
+             <ul>${m.groundingSources.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
+           </details>`
+        : '';
       const warn = m.warning ? `<div class="text-muted" style="font-size:0.73rem; margin-top:8px;">Note: ${escapeHtml(m.warning)}</div>` : '';
       return `
         <div class="msg assistant">
           <div class="msg-meta"><span>${badge}</span>${impactHtml}</div>
           <div class="msg-body">${renderMarkdown(m.content)}${warn}</div>
           ${actionHtml}
+          ${sourcesHtml}
         </div>
       `;
     })
@@ -1241,6 +1371,7 @@ async function sendChatMessage(rawText, { fromVoice = false } = {}) {
       model: result.model,
       impactBadge: result.impactBadge,
       suggestedAction: result.suggestedAction,
+      groundingSources: result.groundingSources,
       warning: result.warning
     });
     renderFollowups(result.followUps || []);
@@ -1459,6 +1590,62 @@ function wireEvents() {
   document.getElementById('downloadPosterBtn')?.addEventListener('click', handleDownloadPoster);
   document.getElementById('downloadPosterImpactBtn')?.addEventListener('click', handleDownloadPoster);
 
+  // Boost Smog Readiness Score with Gemini
+  document.getElementById('boostScoreBtn')?.addEventListener('click', () => {
+    const r = computeSmogReadinessScore();
+    switchTab('advisor');
+    sendChatMessage(
+      `My family's current Smog Readiness Score is ${r.score}/100 (${r.tier}) in ${state.airQuality?.city?.name || 'my city'}. What are the top 2 highest-impact changes to raise our score above 90/100 today, with exact PM2.5 and CO₂e impact?`
+    );
+  });
+
+  // Commute Comparator Controls
+  document.getElementById('commuteKmSlider')?.addEventListener('input', (e) => {
+    state.commuteKm = Number(e.target.value) || 16;
+    renderCommuteComparator();
+  });
+  document.getElementById('commuteMaskToggle')?.addEventListener('change', (e) => {
+    state.commuteMaskOn = Boolean(e.target.checked);
+    renderCommuteComparator();
+  });
+
+  // Midday Ventilation Browser Notification Alert
+  document.getElementById('notifyWindowBtn')?.addEventListener('click', async () => {
+    const city = state.airQuality?.city?.name || 'your city';
+    const bestWin = state.airQuality?.windows?.bestWindow?.label || '1:00 PM – 4:00 PM';
+    if (!('Notification' in window)) {
+      showToast(`Safe ventilation window for ${city}: ${bestWin}`);
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      new Notification(`BreatheWise · ${city} Safe Window Set`, {
+        body: `Best ventilation window today is ${bestWin}. Keep windows sealed during morning & evening inversions.`,
+        icon: '/icon.svg'
+      });
+      const btn = document.getElementById('notifyWindowBtn');
+      if (btn) btn.textContent = 'Alert Active';
+      showToast(`Browser alert active for ${bestWin}`);
+    } else {
+      showToast(`Enable notifications in browser settings to receive ${bestWin} alerts.`);
+    }
+  });
+
+  // PWA Install Prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    const btn = document.getElementById('installPwaBtn');
+    if (btn) btn.hidden = false;
+  });
+  document.getElementById('installPwaBtn')?.addEventListener('click', async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    document.getElementById('installPwaBtn').hidden = true;
+  });
+
   // Multimodal Vision Audit controls
   document.querySelectorAll('#visionAuditTypeSelector button').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1519,9 +1706,11 @@ function wireEvents() {
   document.getElementById('simBestPresetBtn')?.addEventListener('click', () => {
     if (!room3d) return;
     const ctrl = room3d.applyPreset('sanctuary');
+    state.sanctuaryTested = true;
     syncRoomControlButtons(ctrl);
+    renderReadinessRing();
     heroAvatar?.triggerAction('purify');
-    showToast('🛡️ Applied Clean-Air Sanctuary — watch indoor PM2.5 plummet!');
+    showToast('Applied Clean-Air Sanctuary — watch indoor PM2.5 plummet!');
   });
   document.getElementById('simWorstPresetBtn')?.addEventListener('click', () => {
     if (!room3d) return;
@@ -1788,6 +1977,11 @@ async function init() {
   applyTheme(state.theme);
   wireEvents();
   applyLanguage(state.language);
+
+  // Register lightweight PWA Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
   try {
     const [health, citiesRes, catalog] = await Promise.all([
       apiGet('/api/health'),

@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0071e3" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>BreatheWise — Urban Air Quality Intelligence</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body data-aqi-level="very-unhealthy">
@@ -53,6 +58,10 @@
         <button type="button" class="pill-btn ai-pill" id="openAiSettingsBtn" title="Configure Gemini API key">
           <span class="status-dot local" id="aiStatusDot"></span>
           <span id="aiStatusLabel">Local AI</span>
+        </button>
+
+        <button type="button" class="pill-btn primary small" id="installPwaBtn" hidden title="Install BreatheWise on your device">
+          Install App
         </button>
 
         <button type="button" class="icon-btn" id="themeToggleBtn" title="Toggle Light / Dark Appearance" aria-label="Toggle Light or Dark mode">
@@ -188,7 +197,12 @@
 
           <div class="window-banners">
             <div class="window-pill best">
-              <span class="window-pill-label" data-i18n="bestWinLabel">Safest Ventilation Window</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="window-pill-label" data-i18n="bestWinLabel">Safest Ventilation Window</span>
+                <button type="button" class="mini-notify-btn" id="notifyWindowBtn" title="Schedule browser notification when midday ventilation window opens">
+                  Notify Me
+                </button>
+              </div>
               <span class="window-pill-time" id="bestWindowTime">1:00 PM – 4:00 PM</span>
               <span class="window-pill-sub" id="bestWindowSub">Lowest daily PM2.5 dip</span>
             </div>
@@ -210,16 +224,20 @@
       <div class="card" style="margin-top:18px;">
         <div class="card-header">
           <div>
-            <h3 class="card-title" data-i18n="exposureTitle">Family Exposure Protection</h3>
-            <p class="card-subtitle" data-i18n="exposureSub">Real-time PM2.5 reduction from your active sustainable switches and daily habits</p>
+            <h3 class="card-title" data-i18n="exposureTitle">Family Exposure Protection &amp; Readiness</h3>
+            <p class="card-subtitle" data-i18n="exposureSub">Real-time PM2.5 reduction and household Smog Readiness Score</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="pill-btn small primary" id="boostScoreBtn">Boost Score with AI</button>
             <button type="button" class="pill-btn small" id="downloadPosterBtn" title="Download shareable PNG poster for WhatsApp or Fridge">Download Poster PNG</button>
-            <button type="button" class="pill-btn small primary" data-jump-tab="iaq">Open 3D Home Lab</button>
+            <button type="button" class="pill-btn small" data-jump-tab="iaq">Open 3D Home Lab</button>
             <button type="button" class="pill-btn small" data-jump-tab="impact" data-i18n="adjustChoices">Customize Impact</button>
           </div>
         </div>
-        <div id="overviewExposureBars"></div>
+        <div class="readiness-layout">
+          <div class="readiness-ring-box" id="readinessRingWrap"></div>
+          <div style="flex:1; min-width:0;" id="overviewExposureBars"></div>
+        </div>
       </div>
     </section>
 
@@ -470,6 +488,28 @@
 
     <!-- VIEW 5: SUSTAINABLE ALTERNATIVES & COMMUNITY IMPACT -->
     <section class="view-panel" id="view-impact" role="tabpanel">
+      <!-- Interactive Commute Mode Exposure & Emission Comparator -->
+      <div class="card commute-card" id="commuteComparatorCard" style="margin-bottom:18px;">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title section-display">Commute Mode Exposure &amp; Emission Comparator</h2>
+            <p class="card-subtitle">Compare exact inhaled PM2.5, winter CO₂e, and fuel cost across 4 urban travel choices for your daily round trip</p>
+          </div>
+          <label class="check-pill" style="background:var(--surface-solid);">
+            <input type="checkbox" id="commuteMaskToggle" checked />
+            <span>Wearing Fitted N95</span>
+          </label>
+        </div>
+
+        <div class="commute-slider-row">
+          <span style="font-size:0.83rem; font-weight:650;">Daily Round-Trip Commute Distance</span>
+          <strong class="mono" style="color:var(--accent); font-size:1.05rem;" id="commuteKmLabel">16 km / day</strong>
+        </div>
+        <input type="range" id="commuteKmSlider" min="2" max="50" step="2" value="16" style="width:100%; accent-color:var(--accent); margin:6px 0 14px;" />
+
+        <div class="commute-grid" id="commuteCompareRows"></div>
+      </div>
+
       <div class="impact-layout">
         <div class="card">
           <div class="card-header">

@@ -52,6 +52,19 @@ During severe winter thermal inversions, urban `PM2.5` spikes to hazardous level
 
 ---
 
+## Judge Rubric Quick Map
+
+| Requirement | How BreatheWise Delivers It |
+| :--- | :--- |
+| **Severe Winter Smog Intelligence** | Live GPS + Open-Meteo AQI, 24h thermal-inversion curve, safest midday ventilation window & browser notification alert |
+| **Low-Emission Daily Routines** | Structured JSON Gemini 6-block routines synced to hourly smog + interactive **Commute Mode Exposure & Cost Comparator** |
+| **Indoor Air Quality Hacks** | Live **3D Isometric Home Air-Flow Physics Simulator** + **Multimodal Gemini Vision Room/Sky Audit** + budget-filtered IAQ Playbook |
+| **Location & Lifestyle Tailoring** | Household profile (kids, seniors, asthma, pregnancy, home type, cooking fuel, purifier, budget) + **Smog Readiness Score (0–100)** |
+| **Clear Direct Impact Explanation** | Quantified `PM2.5` inhalation drop, WHO `15 µg/m³` comparison, `CO₂e`/fuel savings, **Grounded Telemetry Sources drawer** on every AI reply, 1–500 family RWA multiplier & **1-click Shareable Poster PNG** |
+| **Community Accessibility** | Voice-interactive **3D Air Guardian ("Aero")**, **English · हिन्दी · Hinglish** switcher, installable **PWA**, zero external npm dependencies |
+
+---
+
 ## System Architecture
 
 ```mermaid

@@ -1,0 +1,17 @@
+{
+  "name": "BreatheWise — Urban Air Quality Intelligence",
+  "short_name": "BreatheWise",
+  "description": "GenAI-powered Urban Air Quality & Winter Smog Assistant with 3D Aero voice guardian, 3D Home Air-Flow Simulator, and Multimodal Gemini Vision.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090d",
+  "theme_color": "#0071e3",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
