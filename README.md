@@ -2,6 +2,7 @@
 
 > A zero-dependency full-stack GenAI assistant helping families and urban communities navigate severe winter smog with low-emission daily routines, a live 3D indoor air-flow simulator, a voice-interactive 3D Air Guardian (**Aero**), multilingual support (**English · हिन्दी · Hinglish**), and transparent personal & neighborhood impact quantification.
 
+**Live Deployed App:** https://breathewise-urban-air-quality.netlify.app  
 **Demo Video:** _[Paste your Unlisted YouTube or Public Google Drive video link here]_
 
 ---
