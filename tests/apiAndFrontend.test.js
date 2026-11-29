@@ -5,9 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import netlifyApiHandler from '../netlify/functions/api.mjs';
+import { checkRateLimit } from '../lib/apiRouter.js';
 import { escapeHtml, renderMarkdown } from '../public/markdown.js';
+import { renderVisionReportHtml } from '../public/visionAudit.js';
 import { renderAqiGauge, renderHourlySmogChart, renderExposureComparison } from '../public/charts.js';
-import { TRANSLATIONS } from '../public/i18n.js';
+import { TRANSLATIONS, t } from '../public/i18n.js';
 import { stripMarkdownForSpeech } from '../public/voiceEngine.js';
 import { getAirQualityReport } from '../lib/airQualityData.js';
 
@@ -86,16 +88,71 @@ describe('Netlify Serverless API Integration (/api/*)', () => {
     const notFound = await netlifyApiHandler(new Request('https://example.com/api/unknown-route'));
     assert.equal(notFound.status, 404);
   });
+
+  it('enforces strict input validation, security headers, and rate limiting across API routes', async () => {
+    const badCoords = await netlifyApiHandler(new Request('https://example.com/api/air-quality?lat=999&lon=77'));
+    assert.equal(badCoords.status, 400);
+    assert.equal(badCoords.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(badCoords.headers.get('x-frame-options'), 'DENY');
+    assert.ok(badCoords.headers.get('referrer-policy'));
+
+    const tooLongChat = await netlifyApiHandler(
+      new Request('https://example.com/api/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'x'.repeat(2100) })
+      })
+    );
+    assert.equal(tooLongChat.status, 400);
+
+    const badMime = await netlifyApiHandler(
+      new Request('https://example.com/api/vision-audit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mimeType: 'image/svg+xml', auditType: 'room' })
+      })
+    );
+    assert.equal(badMime.status, 400);
+
+    const hugeImg = await netlifyApiHandler(
+      new Request('https://example.com/api/vision-audit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mimeType: 'image/jpeg', imageBase64: 'A'.repeat(2_900_000) })
+      })
+    );
+    assert.equal(hugeImg.status, 413);
+
+    // Sliding window rate limiter
+    assert.equal(checkRateLimit('test-ip-1', 2, 60000), true);
+    assert.equal(checkRateLimit('test-ip-1', 2, 60000), true);
+    assert.equal(checkRateLimit('test-ip-1', 2, 60000), false);
+  });
 });
 
 describe('Security, Frontend Integrity, SVG Charts, i18n & Accessibility', () => {
-  it('escapes raw HTML / script tags in Markdown renderer to prevent XSS', () => {
-    const payload = 'Hello <script>alert(1)</script> **bold** `code`';
+  it('escapes raw HTML / script tags in Markdown & Vision renderers to prevent XSS', () => {
+    const payload = '### Heading\n#### Sub\n- item **bold** *italic* `code`\n1. step one\n> quote <script>alert(1)</script>';
     const out = renderMarkdown(payload);
     assert.ok(!out.includes('<script>'));
     assert.ok(out.includes('&lt;script&gt;'));
-    assert.ok(out.includes('<strong>bold</strong>'));
+    assert.ok(out.includes('<h3>Heading</h3>'));
+    assert.ok(out.includes('<h4>Sub</h4>'));
+    assert.ok(out.includes('<ul><li>'));
+    assert.ok(out.includes('<ol><li>'));
+    assert.ok(out.includes('<blockquote>'));
     assert.equal(escapeHtml('"><img onerror=x>'), '&quot;&gt;&lt;img onerror=x&gt;');
+
+    const vHtml = renderVisionReportHtml({
+      headline: '<img src=x onerror=alert(1)>',
+      riskLevel: 'High',
+      estimatedPm25DropPct: 70,
+      detectedObservations: ['Obs 1'],
+      priorityFixes: [{ title: 'Fix', cost: 'Free', impact: '-50%', step: 'Seal gap' }],
+      directImpactSummary: 'Clean air'
+    });
+    assert.ok(!vHtml.includes('<img src=x'));
+    assert.ok(vHtml.includes('&lt;img'));
   });
 
   it('sanitizes markdown and chemical units cleanly for natural voice TTS', () => {
@@ -129,14 +186,30 @@ describe('Security, Frontend Integrity, SVG Charts, i18n & Accessibility', () =>
     const missingIds = ids.filter((id) => !combined.includes(`id="${id}"`));
     assert.deepEqual(missingIds, []);
 
-    // All i18n keys exist in en, hi, hinglish
+    // All i18n keys exist in en, hi, hinglish and t() helper resolves cleanly
     const i18nKeys = [...new Set([...html.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]))];
     for (const lang of ['en', 'hi', 'hinglish']) {
       const missing = i18nKeys.filter((k) => !TRANSLATIONS[lang][k]);
       assert.deepEqual(missing, []);
     }
+    assert.equal(t('en', 'tabOverview'), 'Overview');
+    assert.equal(t('unknown', 'tabOverview'), 'Overview');
 
-    // Accessibility landmarks & ARIA checks
+    // WCAG Accessibility strict assertions: 0 unlabeled inputs, 0 unlabeled decorative SVGs
+    const svgs = [...html.matchAll(/<svg[^>]*>/g)].map((m) => m[0]);
+    const svgsNoAria = svgs.filter((s) => !s.includes('aria-hidden') && !s.includes('aria-label') && !s.includes('role='));
+    assert.deepEqual(svgsNoAria, []);
+
+    const inputs = [...html.matchAll(/<(input|select|textarea)[^>]*>/g)].map((m) => m[0]);
+    const inputsNoLabel = inputs.filter((i) => {
+      const idMatch = i.match(/id="([^"]+)"/);
+      const hasAria = i.includes('aria-label');
+      const hasFor = idMatch && html.includes(`for="${idMatch[1]}"`);
+      const isCheckbox = i.includes('type="checkbox"');
+      return !hasAria && !hasFor && !isCheckbox;
+    });
+    assert.deepEqual(inputsNoLabel, []);
+
     assert.ok(html.includes('class="skip-link"'));
     assert.ok(html.includes('<main id="mainContent"'));
     assert.ok(html.includes('<footer class="app-footer">'));

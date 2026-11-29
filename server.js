@@ -3,26 +3,27 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CURATED_CITIES, getAirQualityReport, pm25ToAqi, getAqiMeta } from './lib/airQualityData.js';
-import {
-  generateChatReply,
-  generateDailyRoutine,
-  generateCommunityBrief,
-  generateVisionAudit,
-  getEngineStatus,
-  IAQ_HACKS,
-  SUSTAINABLE_SWAPS
-} from './lib/aiEngine.js';
+import { handleApiRequest, SECURITY_HEADERS } from './lib/apiRouter.js';
+import { getEngineStatus } from './lib/aiEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-// Load optional .env file without external dependencies
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon'
+};
+
 async function loadEnvFile() {
   try {
-    const envPath = path.join(__dirname, '.env');
-    const content = await fs.readFile(envPath, 'utf8');
+    const content = await fs.readFile(path.join(__dirname, '.env'), 'utf8');
     for (const rawLine of content.split(/\r?\n/)) {
       const line = rawLine.trim();
       if (!line || line.startsWith('#')) continue;
@@ -37,38 +38,21 @@ async function loadEnvFile() {
         process.env[key] = val;
       }
     }
-  } catch {
-    // .env is optional
+  } catch (err) {
+    if (err?.code !== 'ENOENT') {
+      console.warn('[BreatheWise] Could not parse .env file:', err.message);
+    }
   }
 }
 
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon'
-};
-
-function sendJson(res, statusCode, data) {
-  const body = JSON.stringify(data);
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
-  });
-  res.end(body);
-}
-
-async function readJsonBody(req, maxBytes = 256 * 1024) {
+async function readJsonBody(req, maxBytes = 4 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > maxBytes) {
-        reject(new Error('Request body too large'));
+        reject(Object.assign(new Error('Request body too large'), { statusCode: 413 }));
         req.destroy();
         return;
       }
@@ -79,7 +63,7 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
         const raw = Buffer.concat(chunks).toString('utf8').trim();
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error('Invalid JSON payload'));
+        reject(Object.assign(new Error('Invalid JSON payload'), { statusCode: 400 }));
       }
     });
     req.on('error', reject);
@@ -90,7 +74,7 @@ async function serveStatic(res, reqPathname) {
   const safePath = reqPathname === '/' ? '/index.html' : reqPathname;
   const resolved = path.resolve(PUBLIC_DIR, `.${safePath}`);
   if (!resolved.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
     res.end('Forbidden');
     return;
   }
@@ -99,23 +83,19 @@ async function serveStatic(res, reqPathname) {
     const data = await fs.readFile(resolved);
     const ext = path.extname(resolved).toLowerCase();
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+      'content-type': MIME_TYPES[ext] || 'application/octet-stream',
+      'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+      ...SECURITY_HEADERS
     });
     res.end(data);
   } catch {
-    // Fallback to index.html for unknown client routes
     if (!path.extname(safePath)) {
-      try {
-        const html = await fs.readFile(path.join(PUBLIC_DIR, 'index.html'));
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(html);
-        return;
-      } catch {
-        // fall through
-      }
+      const html = await fs.readFile(path.join(PUBLIC_DIR, 'index.html'));
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS });
+      res.end(html);
+      return;
     }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
     res.end('Not found');
   }
 }
@@ -127,125 +107,34 @@ const PORT = Number(process.argv[2]) || Number(process.env.PORT) || 3456;
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    const pathname = url.pathname;
-
-    // API Routes
-    if (pathname === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, {
-        ok: true,
-        service: 'BreatheWise Urban Air Quality Assistant',
-        ...getEngineStatus()
+    if (url.pathname.startsWith('/api/')) {
+      const method = req.method.toUpperCase();
+      const body = method === 'POST' ? await readJsonBody(req) : {};
+      const result = await handleApiRequest({
+        method,
+        pathname: url.pathname,
+        searchParams: url.searchParams,
+        body,
+        serverKey: process.env.GEMINI_API_KEY || null,
+        clientIp: req.socket?.remoteAddress || 'local'
       });
+      res.writeHead(result.status, result.headers);
+      res.end(JSON.stringify(result.body));
+      return;
     }
-
-    if (pathname === '/api/cities' && req.method === 'GET') {
-      const cities = CURATED_CITIES.map((c) => {
-        const aqi = pm25ToAqi(c.basePm25);
-        const meta = getAqiMeta(aqi);
-        return {
-          id: c.id,
-          name: c.name,
-          region: c.region,
-          basePm25: c.basePm25,
-          aqi,
-          category: meta.category,
-          color: meta.color,
-          inversionRisk: c.inversionRisk
-        };
-      });
-      return sendJson(res, 200, { cities });
-    }
-
-    if (pathname === '/api/air-quality' && req.method === 'GET') {
-      const city = url.searchParams.get('city') || 'delhi';
-      const preferLive = url.searchParams.get('live') !== 'false';
-      const lat = url.searchParams.get('lat');
-      const lon = url.searchParams.get('lon');
-      const label = url.searchParams.get('label');
-      const report = await getAirQualityReport(city, { preferLive, lat, lon, label });
-      return sendJson(res, 200, report);
-    }
-
-    if (pathname === '/api/catalog' && req.method === 'GET') {
-      return sendJson(res, 200, {
-        iaqHacks: IAQ_HACKS,
-        sustainableSwaps: SUSTAINABLE_SWAPS
-      });
-    }
-
-    if (pathname === '/api/chat' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      if (!body.message || !String(body.message).trim()) {
-        return sendJson(res, 400, { error: 'Message is required.' });
-      }
-      const result = await generateChatReply({
-        message: String(body.message).trim(),
-        history: body.history || [],
-        profile: body.profile || {},
-        airQuality: body.airQuality || null,
-        activeSwaps: body.activeSwaps || [],
-        language: body.language || 'en',
-        apiKey: body.apiKey || null
-      });
-      return sendJson(res, 200, result);
-    }
-
-    if (pathname === '/api/routine' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const result = await generateDailyRoutine({
-        profile: body.profile || {},
-        airQuality: body.airQuality || null,
-        dayType: body.dayType || 'workday',
-        apiKey: body.apiKey || null
-      });
-      return sendJson(res, 200, result);
-    }
-
-    if (pathname === '/api/community-brief' && req.method === 'POST') {
-      const body = await readJsonBody(req);
-      const result = await generateCommunityBrief({
-        profile: body.profile || {},
-        airQuality: body.airQuality || null,
-        activeSwaps: body.activeSwaps || [],
-        householdCount: body.householdCount || 50,
-        channel: body.channel || 'whatsapp',
-        language: body.language || 'en',
-        apiKey: body.apiKey || null
-      });
-      return sendJson(res, 200, result);
-    }
-
-    if (pathname === '/api/vision-audit' && req.method === 'POST') {
-      const body = await readJsonBody(req, 4 * 1024 * 1024);
-      const result = await generateVisionAudit({
-        imageBase64: body.imageBase64 || '',
-        mimeType: body.mimeType || 'image/jpeg',
-        auditType: body.auditType || 'room',
-        imageStats: body.imageStats || null,
-        profile: body.profile || {},
-        airQuality: body.airQuality || null,
-        language: body.language || 'en',
-        apiKey: body.apiKey || null
-      });
-      return sendJson(res, 200, result);
-    }
-
-    if (pathname.startsWith('/api/')) {
-      return sendJson(res, 404, { error: 'API endpoint not found' });
-    }
-
-    await serveStatic(res, pathname);
+    await serveStatic(res, url.pathname);
   } catch (err) {
-    console.error('[BreatheWise Error]', err);
-    sendJson(res, 500, { error: err.message || 'Internal server error' });
+    const status = err?.statusCode || 500;
+    const message = status >= 500 ? 'Internal server error' : err.message;
+    if (status >= 500) console.error('[BreatheWise Server Error]', err);
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...SECURITY_HEADERS });
+    res.end(JSON.stringify({ error: message }));
   }
 });
 
 server.listen(PORT, () => {
   const status = getEngineStatus();
-  console.log(`\n🌿 BreatheWise — Urban Air Quality Assistant`);
-  console.log(`   Running at: http://localhost:${PORT}`);
-  console.log(
-    `   AI Engine : ${status.geminiConfiguredOnServer ? `Live Gemini API (${status.model})` : 'BreatheWise Local Intelligence (add GEMINI_API_KEY in .env or Settings UI for live Gemini)'}\n`
-  );
+  console.log(`\nBreatheWise — Urban Air Quality Intelligence`);
+  console.log(`  Running at: http://localhost:${PORT}`);
+  console.log(`  AI Engine : ${status.geminiConfiguredOnServer ? `Live Gemini API (${status.model})` : 'BreatheWise Intelligence (add GEMINI_API_KEY in .env or Settings UI)'}\n`);
 });

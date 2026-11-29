@@ -5,6 +5,7 @@ import { VoiceEngine } from './voiceEngine.js';
 import { generateAndDownloadSmogPoster } from './posterGenerator.js';
 import { escapeHtml, renderMarkdown } from './markdown.js';
 import { computeHouseholdImpact, computeReadinessScore, computeCommuteModes } from './impactCalc.js';
+import { downscaleImageFile, buildSampleVisionScene, renderVisionReportHtml } from './visionAudit.js';
 import { t } from './i18n.js';
 
 let heroAvatar = null;
@@ -79,6 +80,7 @@ function applyTheme(theme) {
     sun.hidden = resolved === 'dark';
     moon.hidden = resolved !== 'dark';
   }
+  document.getElementById('themeToggleBtn')?.setAttribute('aria-pressed', String(resolved === 'dark'));
 }
 
 function setAiPrismActive(active) {
@@ -935,34 +937,6 @@ async function loadCoordsAirQuality(lat, lon) {
   }
 }
 
-function extractImageStats(canvas) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  const data = ctx.getImageData(0, 0, w, h).data;
-  let sumLum = 0;
-  let sumLumSq = 0;
-  let hazyPx = 0;
-  const step = 16;
-  let count = 0;
-  for (let i = 0; i < data.length; i += 4 * step) {
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    sumLum += lum;
-    sumLumSq += lum * lum;
-    const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / (Math.max(r, g, b) + 1);
-    if (lum > 0.35 && sat < 0.32) hazyPx++;
-    count++;
-  }
-  const meanLum = count ? sumLum / count : 0.5;
-  const variance = count ? Math.max(0, sumLumSq / count - meanLum * meanLum) : 0.08;
-  return {
-    brightness: Number(meanLum.toFixed(2)),
-    contrast: Number(Math.sqrt(variance).toFixed(2)),
-    hazeScore: Number((count ? hazyPx / count : 0.6).toFixed(2))
-  };
-}
-
 function setVisionPreview(dataUrl, stats) {
   state.visionImageDataUrl = dataUrl;
   state.visionImageStats = stats;
@@ -978,69 +952,16 @@ function setVisionPreview(dataUrl, stats) {
 }
 
 function loadVisionFile(file) {
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const maxDim = 900;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.max(64, Math.round(img.width * scale));
-      c.height = Math.max(64, Math.round(img.height * scale));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      const stats = extractImageStats(c);
-      setVisionPreview(c.toDataURL('image/jpeg', 0.84), stats);
-      showToast('Photo ready — click Run Vision Audit');
-    };
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+  downscaleImageFile(file, (dataUrl, stats) => {
+    setVisionPreview(dataUrl, stats);
+    showToast('Photo ready — click Run Vision Audit');
+  });
 }
 
 function loadSampleVisionPhoto() {
-  const c = document.createElement('canvas');
-  c.width = 640;
-  c.height = 400;
-  const ctx = c.getContext('2d');
-  const type = state.visionAuditType;
-
-  if (type === 'sky') {
-    const g = ctx.createLinearGradient(0, 0, 0, 400);
-    g.addColorStop(0, '#94a3b8');
-    g.addColorStop(0.55, '#d6c5b3');
-    g.addColorStop(1, '#a89f91');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 640, 400);
-    ctx.fillStyle = 'rgba(255, 224, 178, 0.55)';
-    ctx.beginPath(); ctx.arc(470, 130, 34, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(71, 85, 105, 0.45)';
-    for (let i = 0; i < 9; i++) {
-      ctx.fillRect(20 + i * 70, 210 + (i % 3) * 35, 52, 190);
-    }
-  } else {
-    // Realistic hazy apartment room / window sample scene
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(0, 0, 640, 400);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(0, 285, 640, 115);
-    // Sliding window showing hazy smog sky outside
-    const sky = ctx.createLinearGradient(0, 55, 0, 235);
-    sky.addColorStop(0, '#a89f91');
-    sky.addColorStop(1, '#d9b99b');
-    ctx.fillStyle = sky;
-    ctx.fillRect(150, 55, 340, 180);
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(150, 55, 340, 180);
-    ctx.beginPath(); ctx.moveTo(320, 55); ctx.lineTo(320, 235); ctx.stroke();
-    // Subtle sunlit smog beams entering gap
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
-    ctx.beginPath(); ctx.moveTo(320, 60); ctx.lineTo(440, 390); ctx.lineTo(250, 390); ctx.closePath(); ctx.fill();
-  }
-  const stats = extractImageStats(c);
-  setVisionPreview(c.toDataURL('image/jpeg', 0.88), stats);
-  showToast(`Loaded sample ${type} photo — ready for Vision Audit`);
+  const { dataUrl, stats } = buildSampleVisionScene(state.visionAuditType);
+  setVisionPreview(dataUrl, stats);
+  showToast(`Loaded sample ${state.visionAuditType} photo — ready for Vision Audit`);
 }
 
 async function runVisionAudit() {
@@ -1063,37 +984,7 @@ async function runVisionAudit() {
       language: state.language,
       apiKey: state.sessionGeminiKey || undefined
     });
-
-    const fixesHtml = (res.priorityFixes || [])
-      .map(
-        (f) => `
-        <div class="vision-fix-card">
-          <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span class="badge reduction">${escapeHtml(f.impact)}</span>
-            <span class="badge">${escapeHtml(f.cost)}</span>
-          </div>
-          <strong>${escapeHtml(f.title)}</strong>
-          <p>${escapeHtml(f.step)}</p>
-        </div>`
-      )
-      .join('');
-
-    wrap.innerHTML = `
-      <div class="vision-report">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <h3 class="card-title" style="font-size:0.98rem;">${escapeHtml(res.headline)}</h3>
-          <span class="risk-badge ${escapeHtml(res.riskLevel || 'High')}">${escapeHtml(res.riskLevel || 'High')} Risk · -${res.estimatedPm25DropPct || 65}% PM2.5 potential</span>
-        </div>
-        <ul class="vision-obs-list">
-          ${(res.detectedObservations || []).map((o) => `<li>${escapeHtml(o)}</li>`).join('')}
-        </ul>
-        <div class="vision-fixes-grid">${fixesHtml}</div>
-        <div class="hack-impact-box">
-          <strong>Direct Impact:</strong> ${escapeHtml(res.directImpactSummary)}
-          <div class="text-muted" style="font-size:0.72rem; margin-top:4px;">Engine: ${escapeHtml(res.model || 'Aero Vision')}</div>
-        </div>
-      </div>
-    `;
+    wrap.innerHTML = renderVisionReportHtml(res);
     heroAvatar?.triggerAction('purify');
     showToast('Vision Audit complete!');
   } catch (err) {
@@ -1346,15 +1237,13 @@ function updateRoomSimMetrics(m) {
 
 // ---------------- Wiring & Bootstrap ----------------
 
-function wireEvents() {
-  // Light / Dark Mode Toggle
+function wireThemeAndSpotlight() {
   document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
     const next = state.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
     showToast(next === 'dark' ? 'Dark appearance enabled' : 'Light appearance enabled');
   });
 
-  // Apple Spotlight Quick Command (Cmd+K / Ctrl+K)
   const openSpotlight = () => {
     const modal = document.getElementById('spotlightModal');
     if (!modal) return;
@@ -1415,90 +1304,9 @@ function wireEvents() {
       }
     });
   });
+}
 
-  // Live GPS Locate Me
-  document.getElementById('locateMeBtn')?.addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      showToast('Geolocation is not supported in this browser.');
-      return;
-    }
-    const btn = document.getElementById('locateMeBtn');
-    btn.classList.add('locating');
-    showToast('Detecting your exact location…');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        btn.classList.remove('locating');
-        loadCoordsAirQuality(pos.coords.latitude, pos.coords.longitude);
-      },
-      (err) => {
-        btn.classList.remove('locating');
-        showToast(`Location unavailable (${err.message}). Choose any city instead.`);
-      },
-      { timeout: 8000, maximumAge: 60000 }
-    );
-  });
-
-  // Shareable Smog Poster PNG buttons
-  document.getElementById('downloadPosterBtn')?.addEventListener('click', handleDownloadPoster);
-  document.getElementById('downloadPosterImpactBtn')?.addEventListener('click', handleDownloadPoster);
-
-  // Boost Smog Readiness Score with Gemini
-  document.getElementById('boostScoreBtn')?.addEventListener('click', () => {
-    const r = computeSmogReadinessScore();
-    switchTab('advisor');
-    sendChatMessage(
-      `My family's current Smog Readiness Score is ${r.score}/100 (${r.tier}) in ${state.airQuality?.city?.name || 'my city'}. What are the top 2 highest-impact changes to raise our score above 90/100 today, with exact PM2.5 and CO₂e impact?`
-    );
-  });
-
-  // Commute Comparator Controls
-  document.getElementById('commuteKmSlider')?.addEventListener('input', (e) => {
-    state.commuteKm = Number(e.target.value) || 16;
-    renderCommuteComparator();
-  });
-  document.getElementById('commuteMaskToggle')?.addEventListener('change', (e) => {
-    state.commuteMaskOn = Boolean(e.target.checked);
-    renderCommuteComparator();
-  });
-
-  // Midday Ventilation Browser Notification Alert
-  document.getElementById('notifyWindowBtn')?.addEventListener('click', async () => {
-    const city = state.airQuality?.city?.name || 'your city';
-    const bestWin = state.airQuality?.windows?.bestWindow?.label || '1:00 PM – 4:00 PM';
-    if (!('Notification' in window)) {
-      showToast(`Safe ventilation window for ${city}: ${bestWin}`);
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      new Notification(`BreatheWise · ${city} Safe Window Set`, {
-        body: `Best ventilation window today is ${bestWin}. Keep windows sealed during morning & evening inversions.`,
-        icon: '/icon.svg'
-      });
-      const btn = document.getElementById('notifyWindowBtn');
-      if (btn) btn.textContent = 'Alert Active';
-      showToast(`Browser alert active for ${bestWin}`);
-    } else {
-      showToast(`Enable notifications in browser settings to receive ${bestWin} alerts.`);
-    }
-  });
-
-  // PWA Install Prompt
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    state.deferredInstallPrompt = e;
-    const btn = document.getElementById('installPwaBtn');
-    if (btn) btn.hidden = false;
-  });
-  document.getElementById('installPwaBtn')?.addEventListener('click', async () => {
-    if (!state.deferredInstallPrompt) return;
-    state.deferredInstallPrompt.prompt();
-    await state.deferredInstallPrompt.userChoice;
-    state.deferredInstallPrompt = null;
-    document.getElementById('installPwaBtn').hidden = true;
-  });
-
-  // Multimodal Vision Audit controls
+function wireVisionAndSimulator() {
   document.querySelectorAll('#visionAuditTypeSelector button').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#visionAuditTypeSelector button').forEach((b) => b.classList.remove('active'));
@@ -1506,43 +1314,10 @@ function wireEvents() {
       state.visionAuditType = btn.dataset.audit;
     });
   });
-  document.getElementById('visionFileInput')?.addEventListener('change', (e) => {
-    loadVisionFile(e.target.files?.[0]);
-  });
+  document.getElementById('visionFileInput')?.addEventListener('change', (e) => loadVisionFile(e.target.files?.[0]));
   document.getElementById('visionSampleBtn')?.addEventListener('click', loadSampleVisionPhoto);
   document.getElementById('runVisionAuditBtn')?.addEventListener('click', runVisionAudit);
 
-  // Language Switcher
-  document.querySelectorAll('#langSwitcher button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyLanguage(btn.dataset.lang);
-      triggerAvatarAction('wave');
-      showToast(
-        btn.dataset.lang === 'hi'
-          ? 'भाषा हिन्दी में बदली गई'
-          : btn.dataset.lang === 'hinglish'
-            ? 'Hinglish mode active!'
-            : 'Switched to English'
-      );
-    });
-  });
-
-  // Voice Controls ("Talk to Aero" + Chat Mic + Auto-Speak Toggle)
-  const triggerVoiceToggle = () => {
-    voiceEngine?.toggleListening();
-  };
-  document.getElementById('heroVoiceBtn')?.addEventListener('click', triggerVoiceToggle);
-  document.getElementById('chatMicBtn')?.addEventListener('click', triggerVoiceToggle);
-  document.getElementById('stopSpeakBtn')?.addEventListener('click', () => voiceEngine?.stopSpeaking());
-  document.getElementById('voiceAutoToggleBtn')?.addEventListener('click', () => {
-    state.voiceAutoSpeak = !state.voiceAutoSpeak;
-    if (voiceEngine) voiceEngine.autoSpeak = state.voiceAutoSpeak;
-    if (!state.voiceAutoSpeak) voiceEngine?.stopSpeaking();
-    document.getElementById('voiceAutoLabel').textContent = t(state.language, state.voiceAutoSpeak ? 'voiceOn' : 'voiceOff');
-    showToast(state.voiceAutoSpeak ? '🔊 Aero voice replies enabled' : '🔇 Aero voice replies muted');
-  });
-
-  // 3D Room Simulator Controls & Presets
   document.querySelectorAll('.sim-seg').forEach((seg) => {
     const key = seg.dataset.simKey;
     seg.querySelectorAll('button').forEach((btn) => {
@@ -1568,7 +1343,112 @@ function wireEvents() {
     if (!room3d) return;
     const ctrl = room3d.applyPreset('worst');
     syncRoomControlButtons(ctrl);
-    showToast('⚠️ Simulating gas frying + incense + dry broom + leaky windows');
+    showToast('Simulating gas frying + incense + dry broom + leaky windows');
+  });
+}
+
+function wireVoiceAndPwa() {
+  const triggerVoiceToggle = () => voiceEngine?.toggleListening();
+  document.getElementById('heroVoiceBtn')?.addEventListener('click', triggerVoiceToggle);
+  document.getElementById('chatMicBtn')?.addEventListener('click', triggerVoiceToggle);
+  document.getElementById('stopSpeakBtn')?.addEventListener('click', () => voiceEngine?.stopSpeaking());
+  document.getElementById('voiceAutoToggleBtn')?.addEventListener('click', () => {
+    state.voiceAutoSpeak = !state.voiceAutoSpeak;
+    if (voiceEngine) voiceEngine.autoSpeak = state.voiceAutoSpeak;
+    if (!state.voiceAutoSpeak) voiceEngine?.stopSpeaking();
+    document.getElementById('voiceAutoToggleBtn')?.setAttribute('aria-pressed', String(state.voiceAutoSpeak));
+    document.getElementById('voiceAutoLabel').textContent = t(state.language, state.voiceAutoSpeak ? 'voiceOn' : 'voiceOff');
+    showToast(state.voiceAutoSpeak ? 'Aero voice replies enabled' : 'Aero voice replies muted');
+  });
+
+  document.getElementById('notifyWindowBtn')?.addEventListener('click', async () => {
+    const city = state.airQuality?.city?.name || 'your city';
+    const bestWin = state.airQuality?.windows?.bestWindow?.label || '1:00 PM – 4:00 PM';
+    if (!('Notification' in window)) {
+      showToast(`Safe ventilation window for ${city}: ${bestWin}`);
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      new Notification(`BreatheWise · ${city} Safe Window Set`, {
+        body: `Best ventilation window today is ${bestWin}. Keep windows sealed during inversions.`,
+        icon: '/icon.svg'
+      });
+      const btn = document.getElementById('notifyWindowBtn');
+      if (btn) btn.textContent = 'Alert Active';
+      showToast(`Browser alert active for ${bestWin}`);
+    } else {
+      showToast(`Enable browser notifications to receive ${bestWin} alerts.`);
+    }
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    const btn = document.getElementById('installPwaBtn');
+    if (btn) btn.hidden = false;
+  });
+  document.getElementById('installPwaBtn')?.addEventListener('click', async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    document.getElementById('installPwaBtn').hidden = true;
+  });
+}
+
+function wireEvents() {
+  wireThemeAndSpotlight();
+  wireVisionAndSimulator();
+  wireVoiceAndPwa();
+
+  document.getElementById('locateMeBtn')?.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showToast('Geolocation is not supported in this browser.');
+      return;
+    }
+    const btn = document.getElementById('locateMeBtn');
+    btn.classList.add('locating');
+    showToast('Detecting your exact location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        btn.classList.remove('locating');
+        loadCoordsAirQuality(pos.coords.latitude, pos.coords.longitude);
+      },
+      (err) => {
+        btn.classList.remove('locating');
+        showToast(`Location unavailable (${err.message}). Choose any city instead.`);
+      },
+      { timeout: 8000, maximumAge: 60000 }
+    );
+  });
+
+  document.getElementById('downloadPosterBtn')?.addEventListener('click', handleDownloadPoster);
+  document.getElementById('downloadPosterImpactBtn')?.addEventListener('click', handleDownloadPoster);
+
+  document.getElementById('boostScoreBtn')?.addEventListener('click', () => {
+    const r = computeSmogReadinessScore();
+    switchTab('advisor');
+    sendChatMessage(
+      `My family's current Smog Readiness Score is ${r.score}/100 (${r.tier}) in ${state.airQuality?.city?.name || 'my city'}. What are the top 2 highest-impact changes to raise our score above 90/100 today, with exact PM2.5 and CO₂e impact?`
+    );
+  });
+
+  document.getElementById('commuteKmSlider')?.addEventListener('input', (e) => {
+    state.commuteKm = Number(e.target.value) || 16;
+    renderCommuteComparator();
+  });
+  document.getElementById('commuteMaskToggle')?.addEventListener('change', (e) => {
+    state.commuteMaskOn = Boolean(e.target.checked);
+    renderCommuteComparator();
+  });
+
+  document.querySelectorAll('#langSwitcher button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyLanguage(btn.dataset.lang);
+      triggerAvatarAction('wave');
+      showToast(btn.dataset.lang === 'hi' ? 'भाषा हिन्दी में बदली गई' : btn.dataset.lang === 'hinglish' ? 'Hinglish mode active!' : 'Switched to English');
+    });
   });
 
   // Tabs + WAI-ARIA ArrowLeft/ArrowRight keyboard navigation

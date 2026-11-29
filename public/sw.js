@@ -1,4 +1,4 @@
-const CACHE_NAME = 'breathewise-shell-v3';
+const CACHE_NAME = 'breathewise-shell-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   '/room3d.js',
   '/voiceEngine.js',
   '/posterGenerator.js',
+  '/visionAudit.js',
   '/markdown.js',
   '/impactCalc.js',
   '/charts.js',
