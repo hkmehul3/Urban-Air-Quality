@@ -3,6 +3,8 @@ import { Avatar3DStage, AmbientAtmosphere } from './avatar3d.js';
 import { Room3DSimulator } from './room3d.js';
 import { VoiceEngine } from './voiceEngine.js';
 import { generateAndDownloadSmogPoster } from './posterGenerator.js';
+import { escapeHtml, renderMarkdown } from './markdown.js';
+import { computeHouseholdImpact, computeReadinessScore, computeCommuteModes } from './impactCalc.js';
 import { t } from './i18n.js';
 
 let heroAvatar = null;
@@ -157,68 +159,6 @@ function saveJson(key, value) {
   }
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Safe lightweight Markdown renderer (escapes HTML first to prevent XSS).
- */
-function renderMarkdown(md) {
-  const escaped = escapeHtml(md || '');
-  const lines = escaped.split(/\r?\n/);
-  const html = [];
-  let inUl = false;
-  let inOl = false;
-
-  const closeLists = () => {
-    if (inUl) { html.push('</ul>'); inUl = false; }
-    if (inOl) { html.push('</ol>'); inOl = false; }
-  };
-
-  const inline = (s) =>
-    s
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      closeLists();
-      continue;
-    }
-    if (line.startsWith('#### ')) {
-      closeLists();
-      html.push(`<h4>${inline(line.slice(5))}</h4>`);
-    } else if (line.startsWith('### ')) {
-      closeLists();
-      html.push(`<h3>${inline(line.slice(4))}</h3>`);
-    } else if (line.startsWith('&gt; ')) {
-      closeLists();
-      html.push(`<blockquote>${inline(line.slice(5))}</blockquote>`);
-    } else if (/^[-*•]\s+/.test(line)) {
-      if (inOl) { html.push('</ol>'); inOl = false; }
-      if (!inUl) { html.push('<ul>'); inUl = true; }
-      html.push(`<li>${inline(line.replace(/^[-*•]\s+/, ''))}</li>`);
-    } else if (/^\d+\.\s+/.test(line)) {
-      if (inUl) { html.push('</ul>'); inUl = false; }
-      if (!inOl) { html.push('<ol>'); inOl = true; }
-      html.push(`<li>${inline(line.replace(/^\d+\.\s+/, ''))}</li>`);
-    } else {
-      closeLists();
-      html.push(`<p>${inline(line)}</p>`);
-    }
-  }
-  closeLists();
-  return html.join('');
-}
-
 let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -246,43 +186,13 @@ async function apiPost(path, body) {
 }
 
 function computeClientImpact() {
-  const active = state.sustainableSwaps.filter((s) => state.activeSwaps.includes(s.id));
-  const currentPm25 = state.airQuality?.current?.pm25 ?? 180;
-  const households = Math.max(1, state.householdCount || 1);
-  const WINTER_WEEKS = 14;
-
-  const weeklyCo2 = active.reduce((sum, s) => sum + s.co2KgPerWeek, 0);
-  const weeklyPm25g = active.reduce((sum, s) => sum + s.pm25GramsPerWeek, 0);
-  const weeklyNoxg = active.reduce((sum, s) => sum + s.noxGramsPerWeek, 0);
-
-  // Add bonus exposure reduction for completed daily routine tasks today (up to +18%)
-  const routineBonusPct = Math.min(18, state.routineDoneIds.size * 3);
-  const rem = active.reduce((r, s) => r * (1 - s.exposureReductionPct / 100), 1);
-  const rawExposureDrop = (1 - rem * (1 - routineBonusPct / 100)) * 100;
-  const exposureReductionPct = Math.min(85, Math.round(rawExposureDrop));
-  const effectivePm25 = Math.max(8, Math.round(currentPm25 * (1 - exposureReductionPct / 100)));
-  const avoidedCigsPerMonth = Number(((currentPm25 / 22) * (exposureReductionPct / 100) * 30).toFixed(1));
-
-  const seasonCo2Community = weeklyCo2 * WINTER_WEEKS * households;
-  const seasonPm25Community = weeklyPm25g * WINTER_WEEKS * households;
-  const equivalentCars = Number((seasonCo2Community / 532).toFixed(1));
-  const equivalentTrees = Math.round(seasonCo2Community / 21);
-
-  return {
-    activeCount: active.length,
-    baselinePm25: Math.round(currentPm25),
-    effectivePm25,
-    exposureReductionPct,
-    avoidedCigsPerMonth,
-    weeklyCo2: Number(weeklyCo2.toFixed(1)),
-    weeklyPm25g: Number(weeklyPm25g.toFixed(1)),
-    weeklyNoxg: Number(weeklyNoxg.toFixed(1)),
-    seasonCo2Family: Number((weeklyCo2 * WINTER_WEEKS).toFixed(1)),
-    seasonCo2Community: Number(seasonCo2Community.toFixed(0)),
-    seasonPm25Community: Math.round(seasonPm25Community),
-    equivalentCars,
-    equivalentTrees
-  };
+  return computeHouseholdImpact({
+    sustainableSwaps: state.sustainableSwaps,
+    activeSwaps: state.activeSwaps,
+    currentPm25: state.airQuality?.current?.pm25 ?? 180,
+    householdCount: state.householdCount,
+    routineDoneCount: state.routineDoneIds.size
+  });
 }
 
 // ---------------- Rendering ----------------
@@ -435,20 +345,12 @@ function triggerAvatarAction(action, customSpeech = null, { speak = false } = {}
 }
 
 function computeSmogReadinessScore() {
-  const p = state.profile;
-  const filtrationPts = p.hasPurifier || state.sanctuaryTested ? 25 : 8;
-  const routinePts = Math.min(25, Math.round((state.routineDoneIds.size / 6) * 25));
-  const swapPts = Math.min(30, state.activeSwaps.length * 6);
-  const lifestylePts =
-    10 +
-    (p.cookingFuel !== 'LPG / Piped Gas' && p.cookingFuel !== 'Solid Fuel / Biomass' ? 5 : 0) +
-    (p.commuteMode !== 'Car' ? 5 : 0);
-
-  const score = Math.min(100, filtrationPts + routinePts + swapPts + lifestylePts);
-  const tier =
-    score >= 85 ? 'Resilient' : score >= 70 ? 'Protected' : score >= 48 ? 'Adapting' : 'Vulnerable';
-  const color = score >= 85 ? '#30d158' : score >= 70 ? '#0a84ff' : score >= 48 ? '#ff9f0a' : '#ff453a';
-  return { score, tier, color, filtrationPts, routinePts, swapPts, lifestylePts };
+  return computeReadinessScore({
+    profile: state.profile,
+    sanctuaryTested: state.sanctuaryTested,
+    routineDoneCount: state.routineDoneIds.size,
+    activeSwapsCount: state.activeSwaps.length
+  });
 }
 
 function renderReadinessRing() {
@@ -482,72 +384,22 @@ function renderCommuteComparator() {
 
   const km = state.commuteKm || 16;
   const pm25 = state.airQuality?.current?.pm25 ?? 180;
-  const maskFactor = state.commuteMaskOn ? 0.12 : 1.0;
   if (lbl) lbl.textContent = `${km} km / day`;
 
-  // 5 workdays * 14 winter weeks = 70 commute days
-  const WINTER_DAYS = 70;
-  const modes = [
-    {
-      name: 'Solo Petrol Car',
-      tag: 'Baseline',
-      co2PerKm: 0.175,
-      fuelInrPerKm: 9.2,
-      // avg 25 km/h -> duration hours; rest breathing 0.55 m3/h; cabin 0.78x outdoor PM2.5
-      inhaledUgPerTrip: pm25 * 0.78 * (km / 24) * 0.55 * maskFactor,
-      barColor: '#ff453a'
-    },
-    {
-      name: '3-Family Carpool',
-      tag: 'Easy Swap',
-      co2PerKm: 0.058,
-      fuelInrPerKm: 3.1,
-      inhaledUgPerTrip: pm25 * 0.78 * (km / 24) * 0.55 * maskFactor,
-      barColor: '#ff9f0a'
-    },
-    {
-      name: 'Metro / Electric Bus',
-      tag: 'Best Overall',
-      co2PerKm: 0.028,
-      fuelInrPerKm: 2.5,
-      // filtered AC coach 0.48x outdoor PM2.5
-      inhaledUgPerTrip: pm25 * 0.48 * (km / 28) * 0.55 * maskFactor,
-      barColor: '#30d158',
-      best: true
-    },
-    {
-      name: 'E-Bike (Midday Window)',
-      tag: 'Zero Tailpipe',
-      co2PerKm: 0.008,
-      fuelInrPerKm: 0.6,
-      // midday dip ~0.65x outdoor PM2.5, light pedaling 0.9 m3/h
-      inhaledUgPerTrip: pm25 * 0.65 * (km / 20) * 0.9 * maskFactor,
-      barColor: '#0a84ff'
-    }
-  ];
-
-  const baseCo2Winter = modes[0].co2PerKm * km * WINTER_DAYS;
-  const baseFuelWinter = modes[0].fuelInrPerKm * km * WINTER_DAYS;
-
+  const modes = computeCommuteModes({ km, pm25, maskOn: state.commuteMaskOn });
   grid.innerHTML = modes
-    .map((m) => {
-      const co2Winter = Math.round(m.co2PerKm * km * WINTER_DAYS);
-      const savedInr = Math.max(0, Math.round(baseFuelWinter - m.fuelInrPerKm * km * WINTER_DAYS));
-      const co2Pct = Math.max(5, Math.round((co2Winter / Math.max(1, baseCo2Winter)) * 100));
-      const inhaled = m.inhaledUgPerTrip.toFixed(1);
-      return `
-        <div class="commute-tile ${m.best ? 'best-choice' : ''}">
-          <div class="commute-head">
-            <strong>${escapeHtml(m.name)}</strong>
-            <span class="badge ${m.best ? 'free' : ''}">${escapeHtml(m.tag)}</span>
-          </div>
-          <div class="commute-stat"><span>Inhaled PM2.5 / trip</span><strong>${inhaled} µg</strong></div>
-          <div class="commute-stat"><span>Winter CO₂e (14 wks)</span><strong>${co2Winter} kg</strong></div>
-          <div class="commute-stat"><span>Winter Fuel Saved</span><strong class="text-good">₹${savedInr.toLocaleString()}</strong></div>
-          <div class="commute-bar-track"><div class="commute-bar-fill" style="width:${co2Pct}%; background:${m.barColor};"></div></div>
+    .map((m) => `
+      <div class="commute-tile ${m.best ? 'best-choice' : ''}">
+        <div class="commute-head">
+          <strong>${escapeHtml(m.name)}</strong>
+          <span class="badge ${m.best ? 'free' : ''}">${escapeHtml(m.tag)}</span>
         </div>
-      `;
-    })
+        <div class="commute-stat"><span>Inhaled PM2.5 / trip</span><strong>${m.inhaledUgFormatted} µg</strong></div>
+        <div class="commute-stat"><span>Winter CO₂e (14 wks)</span><strong>${m.co2Winter} kg</strong></div>
+        <div class="commute-stat"><span>Winter Fuel Saved</span><strong class="text-good">₹${m.savedInr.toLocaleString()}</strong></div>
+        <div class="commute-bar-track"><div class="commute-bar-fill" style="width:${m.co2Pct}%; background:${m.barColor};"></div></div>
+      </div>
+    `)
     .join('');
 }
 
@@ -1719,9 +1571,18 @@ function wireEvents() {
     showToast('⚠️ Simulating gas frying + incense + dry broom + leaky windows');
   });
 
-  // Tabs
-  document.querySelectorAll('.nav-tab').forEach((btn) => {
+  // Tabs + WAI-ARIA ArrowLeft/ArrowRight keyboard navigation
+  const tabBtns = Array.from(document.querySelectorAll('.nav-tab'));
+  tabBtns.forEach((btn, idx) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabBtns.length) % tabBtns.length;
+        tabBtns[nextIdx].focus();
+        switchTab(tabBtns[nextIdx].dataset.tab);
+      }
+    });
   });
   document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab));

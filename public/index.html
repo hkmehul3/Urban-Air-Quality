@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body data-aqi-level="very-unhealthy">
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
   <canvas id="ambientAtmosphereCanvas" class="ambient-canvas" aria-hidden="true"></canvas>
 
   <div class="app-shell">
@@ -74,33 +75,34 @@
     <!-- Apple Segmented Floating Dock Navigation -->
     <div class="nav-dock-wrap">
       <nav class="nav-tabs" role="tablist" aria-label="BreatheWise Sections">
-        <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2"/><circle cx="12" cy="12" r="5"/></svg>
+        <button class="nav-tab active" id="tab-overview" data-tab="overview" role="tab" aria-selected="true" aria-controls="view-overview">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2"/><circle cx="12" cy="12" r="5"/></svg>
           <span data-i18n="tabOverview">Overview</span>
         </button>
-        <button class="nav-tab" data-tab="advisor" role="tab" aria-selected="false">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+        <button class="nav-tab" id="tab-advisor" data-tab="advisor" role="tab" aria-selected="false" aria-controls="view-advisor">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
           <span data-i18n="tabAdvisor">Aero AI</span>
         </button>
-        <button class="nav-tab" data-tab="routine" role="tab" aria-selected="false">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <button class="nav-tab" id="tab-routine" data-tab="routine" role="tab" aria-selected="false" aria-controls="view-routine">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span data-i18n="tabRoutine">Routine</span>
           <span class="tab-badge" id="routineDoneBadge">0/6</span>
         </button>
-        <button class="nav-tab" data-tab="iaq" role="tab" aria-selected="false">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+        <button class="nav-tab" id="tab-iaq" data-tab="iaq" role="tab" aria-selected="false" aria-controls="view-iaq">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           <span data-i18n="tabIaq">3D Home Lab</span>
         </button>
-        <button class="nav-tab" data-tab="impact" role="tab" aria-selected="false">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+        <button class="nav-tab" id="tab-impact" data-tab="impact" role="tab" aria-selected="false" aria-controls="view-impact">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
           <span data-i18n="tabImpact">Impact</span>
           <span class="tab-badge" id="swapsCountBadge">3</span>
         </button>
       </nav>
     </div>
 
+    <main id="mainContent" tabindex="-1">
     <!-- VIEW 1: SMOG OVERVIEW -->
-    <section class="view-panel active" id="view-overview" role="tabpanel">
+    <section class="view-panel active" id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
       <!-- Apple Intelligence Interactive 3D Guardian Stage -->
       <div class="card guardian-banner apple-ai-surface" id="guardianBanner">
         <div class="guardian-stage-wrap">
@@ -128,7 +130,7 @@
             </div>
           </div>
 
-          <div class="speech-bubble" id="avatarSpeechBubble">
+          <div class="speech-bubble" id="avatarSpeechBubble" aria-live="polite">
             I'm <strong>Aero</strong>, your ambient air quality intelligence. Tap <strong>Talk to Aero</strong> or select an action below to protect your home.
           </div>
           <div class="voice-transcript" id="voiceTranscriptLine" hidden></div>
@@ -242,7 +244,7 @@
     </section>
 
     <!-- VIEW 2: AERO AI ADVISOR -->
-    <section class="view-panel" id="view-advisor" role="tabpanel">
+    <section class="view-panel" id="view-advisor" role="tabpanel" aria-labelledby="tab-advisor">
       <div class="advisor-layout">
         <aside class="advisor-sidebar">
           <div class="card advisor-avatar-card apple-ai-surface">
@@ -300,7 +302,7 @@
     </section>
 
     <!-- VIEW 3: LOW-EMISSION DAILY ROUTINE -->
-    <section class="view-panel" id="view-routine" role="tabpanel">
+    <section class="view-panel" id="view-routine" role="tabpanel" aria-labelledby="tab-routine">
       <div class="routine-toolbar">
         <div>
           <h2 class="card-title section-display" id="routineHeadline">Low-Emission Daily Routine</h2>
@@ -322,7 +324,7 @@
     </section>
 
     <!-- VIEW 4: 3D HOME LAB + IAQ PLAYBOOK -->
-    <section class="view-panel" id="view-iaq" role="tabpanel">
+    <section class="view-panel" id="view-iaq" role="tabpanel" aria-labelledby="tab-iaq">
       <div class="card room-sim-card">
         <div class="card-header">
           <div>
@@ -487,7 +489,7 @@
     </section>
 
     <!-- VIEW 5: SUSTAINABLE ALTERNATIVES & COMMUNITY IMPACT -->
-    <section class="view-panel" id="view-impact" role="tabpanel">
+    <section class="view-panel" id="view-impact" role="tabpanel" aria-labelledby="tab-impact">
       <!-- Interactive Commute Mode Exposure & Emission Comparator -->
       <div class="card commute-card" id="commuteComparatorCard" style="margin-bottom:18px;">
         <div class="card-header">
@@ -573,6 +575,12 @@
         </div>
       </div>
     </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>BreatheWise · Grounded in WHO 2021 Air Quality Guidelines, US EPA 2024 Breakpoints &amp; Open-Meteo Telemetry</span>
+      <span>Powered by Google Gemini 2.5 Flash</span>
+    </footer>
   </div>
 
   <!-- MODAL: APPLE SPOTLIGHT QUICK COMMAND (Cmd+K) -->
@@ -723,7 +731,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="/app.js"></script>
 </body>

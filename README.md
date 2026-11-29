@@ -107,9 +107,13 @@ node server.js
 
 Open **http://localhost:3456** in your browser.
 
-### Run Automated Test Suite
+### Run Lint, Automated Tests & Coverage (GitHub Actions CI Enabled)
+Four automated `node:test` suites (`tests/*.test.js`) verify EPA AQI math, diurnal inversion telemetry, personal/community impact calculations, multilingual GenAI & Vision Audit outputs, Netlify Serverless API routes, XSS sanitization, DOM/i18n integrity, and WCAG accessibility landmarks:
+
 ```bash
-npm test
+npm run lint           # Validates all JS/MJS modules & JSON manifests
+npm test               # Runs all 4 unit & integration test suites
+npm run test:coverage  # Generates full code coverage report
 ```
 
 ### Enable Live Google Gemini API (Optional)
